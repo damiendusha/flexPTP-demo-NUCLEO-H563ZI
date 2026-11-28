@@ -275,7 +275,10 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
    FreeRTOS and embfmt with `-Wall -Wextra`, without `-Werror`, and triage what appears. flexPTP
    first, since U9 is exactly this kind of finding and the upstream route exists. A report, not
    a gate: the warnings are not this project's to fix, but the defects behind them might be.
-4. **The host.** Restore `-Wextra` on first-party host code, as warnings. Whether the host can
+4. **The host.** Restore `-Wextra` on first-party host code, as warnings. *Done, 2026-11-28:* a
+   `--per_file_copt` in `.bazelrc` matched on first-party paths, with `-Wno-unused-parameter` as
+   on the board; all 40 first-party host compiles took it and none warned. The audit now requires
+   it, and without the line 37 host compiles fail it. Whether the host can
    gate is a separate decision: its compiler is the distro's and floats, which is the reason it
    does not today — Phase 4's pinned LLVM would remove that reason, if the host builds moved
    onto it.
@@ -468,8 +471,8 @@ testing_architecture.md's latest-verification section updated.
   of (it would need `--spawn_strategy=local` and no cache). Reconsider if the repository's CI
   moves to a setup they support natively.
 - **`-Werror` on the host build.** D13 is safe because the ARM compiler is pinned by sha256; the
-  host compiler is the distro's and moves underneath. `-Wextra` on host first-party targets is
-  worth restoring (CMake had it), as a warning.
+  host compiler is the distro's and moves underneath. `-Wextra` is restored there, as a warning
+  (phase 3, item 4).
 
 ---
 

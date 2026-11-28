@@ -7,7 +7,7 @@ Asks `bazel aquery` for every compile action of both firmwares (in dbg and opt) 
 host test, classifies each by where its source comes from, and checks its flags:
 
     on the board, first-party   -Wall -Wextra -Werror, and never -w
-    on the host, first-party    -Wall, and never -w
+    on the host, first-party    -Wall -Wextra, and never -w
     vendored                    anything: its warnings are not this project's to fix
 
 Why it exists: a warning gate is only as wide as the compiles it reaches, and twice a first-party
@@ -43,7 +43,7 @@ IN_TREE_VENDORED = {
 ASSEMBLY = (".s", ".S")
 
 BOARD_REQUIRED = ("-Wall", "-Wextra", "-Werror")
-HOST_REQUIRED = ("-Wall",)
+HOST_REQUIRED = ("-Wall", "-Wextra")
 
 
 def is_vendored(src):

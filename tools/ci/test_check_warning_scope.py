@@ -27,9 +27,12 @@ class Holes(unittest.TestCase):
         (hole,) = cws.holes([action(ARM, "projects/p/main.c", "-Wall", "-Wextra")])
         self.assertIn("-Werror", hole[1])
 
-    def test_the_host_needs_wall_and_no_minus_w(self):
-        self.assertEqual(cws.holes([action(HOST, "projects/p/test/t.cc", "-Wall")]), [])
-        self.assertEqual(len(cws.holes([action(HOST, "patches/flexptp/test/fake_port.c", "-Wall", "-w")])), 1)
+    def test_the_host_needs_wall_wextra_and_no_minus_w(self):
+        self.assertEqual(cws.holes([action(HOST, "projects/p/test/t.cc", "-Wall", "-Wextra")]), [])
+        self.assertEqual(len(cws.holes([action(HOST, "patches/flexptp/test/fake_port.c", "-Wall", "-Wextra", "-w")])), 1)
+        (hole,) = cws.holes([action(HOST, "projects/p/test/t.cc", "-Wall")])
+        self.assertIn("-Wextra", hole[1])
+        self.assertNotIn("-Werror", hole[1], "the host is not asked for -Werror")
 
     def test_vendored_and_assembly_are_not_checked(self):
         self.assertEqual(cws.holes([

@@ -102,7 +102,7 @@ jobs:
         run: bazel test //...
 
       # Every first-party compile is under its warnings: -Wall -Wextra -Werror and no -w on the
-      # board, -Wall and no -w on the host. A gate is only as wide as the compiles it reaches, and
+      # board, -Wall -Wextra and no -w on the host. A gate is only as wide as the compiles it reaches, and
       # twice a first-party file sat outside it unnoticed -- compiled inside a library that put
       # -w on vendored code beside it. See the script's docstring.
       - name: Check where the warnings apply

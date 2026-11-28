@@ -13,6 +13,16 @@ build:opt --compilation_mode=opt
 build --cxxopt=-std=c++20
 build --host_cxxopt=-std=c++20
 
+# First-party code gets -Wextra -Wno-unused-parameter on the host as well, on top of the -Wall
+# rules_cc's autoconfigured toolchain gives every host compile: the board's first_party_warnings
+# set, less -Werror. Not -Werror here because the host compiler is the distro's and moves
+# underneath, so a new diagnostic must not fail the suite -- D13's reasoning, the other way round.
+# The CMake suite had -Wextra on every test; the migration lost it. On the board this is redundant,
+# since first-party code there has the feature already, and it reaches no vendored compile: those
+# are under external/ and third_party/, and the in-tree ones are compiled -w.
+# tools/ci/check_warning_scope.py holds both sides to it.
+build --per_file_copt=^projects/.*,^patches/flexptp/test/.*,^tools/.*@-Wextra,-Wno-unused-parameter
+
 # Host sanitizers: AddressSanitizer (LeakSanitizer comes with it on Linux) and UBSan, each fatal on
 # its first report. Features rather than --copt, because a feature only takes effect in a
 # toolchain that declares it: rules_cc's autoconfigured host toolchain declares asan and ubsan, the
