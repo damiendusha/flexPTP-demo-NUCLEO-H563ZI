@@ -36,20 +36,18 @@ cc_library(
 # ST's FreeRTOS-backed CMSIS-RTOS2 wrapper over the POSIX port, with the host's larger pools.
 # The rule these tests pin lives in the wrapper and in the kernel's common sources, so a host
 # build enforces it the same way the target does -- which is what makes this testable at all.
+# This project's host shims: the device definitions the wrapper expects and the hooks the kernel
+# calls. First-party, so compiled without the -w the wrapper gets below -- they shared its
+# cc_library, and its -w, until the warning-scope audit (tools/ci/check_warning_scope.py) found
+# them. alwayslink, because the kernel and the wrapper call into them.
 cc_library(
-    name = "host_cmsis_rtos",
+    name = "host_support",
     testonly = True,
     srcs = [
         "host/cmsis_host_device.c",
         "host/host_support.c",
-        "//third_party/CMSIS:CMSIS_RTOS_V2/cmsis_os2_freertos.c",
-    ],
-    hdrs = [
-        "//third_party/CMSIS:CMSIS_RTOS_V2/freertos_mpool.h",
-        "//third_party/CMSIS:CMSIS_RTOS_V2/freertos_os2.h",
     ],
     copts = [
-        "-w",
         # host/ FIRST: its cmsis_compiler.h shadows ARM's, whose __get_IPSR() emits
         # `mrs r0, ipsr` -- an instruction x86 cannot assemble.
         "-Iprojects/flexptp_demo_stm32h563/flexptp_freertos_lwip_demo/test/host",
@@ -64,10 +62,33 @@ cc_library(
         "STM32H563xx",
     ],
     linkstatic = True,
+    deps = [
+        ":freertos_config_host",
+        ":host_shims",
+        "//third_party/CMSIS:cmsis",
+        "@freertos//:freertos_posix",
+    ],
+    alwayslink = True,
+)
+
+cc_library(
+    name = "host_cmsis_rtos",
+    testonly = True,
+    srcs = ["//third_party/CMSIS:CMSIS_RTOS_V2/cmsis_os2_freertos.c"],
+    hdrs = [
+        "//third_party/CMSIS:CMSIS_RTOS_V2/freertos_mpool.h",
+        "//third_party/CMSIS:CMSIS_RTOS_V2/freertos_os2.h",
+    ],
+    copts = [
+        "-w",
+        "-Iprojects/flexptp_demo_stm32h563/flexptp_freertos_lwip_demo/test/host",
+    ],
+    linkstatic = True,
     strip_include_prefix = "/third_party/CMSIS/CMSIS_RTOS_V2",
     deps = [
         ":freertos_config_host",
         ":host_shims",
+        ":host_support",
         "//third_party/CMSIS:cmsis",
         "@freertos//:freertos_posix",
     ],

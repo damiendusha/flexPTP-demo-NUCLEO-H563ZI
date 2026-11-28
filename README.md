@@ -106,7 +106,7 @@ verification, are in
 bazel test //...
 ```
 
-27 targets in one invocation: the Ethernet descriptor rings and the flexPTP network-stack
+28 targets in one invocation: the Ethernet descriptor rings and the flexPTP network-stack
 driver's logic units; the console FIFO, the CLI and the RTOS context rules against real ThreadX
 and FreeRTOS kernels; flexPTP's own engine, patched as the firmware fetches it, against the
 defects the patches fix; the C++ rules asserted against the linked images; and the HIL tools'

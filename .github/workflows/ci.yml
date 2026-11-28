@@ -101,6 +101,13 @@ jobs:
       - name: Test
         run: bazel test //...
 
+      # Every first-party compile is under its warnings: -Wall -Wextra -Werror and no -w on the
+      # board, -Wall and no -w on the host. A gate is only as wide as the compiles it reaches, and
+      # twice a first-party file sat outside it unnoticed -- compiled inside a library that put
+      # -w on vendored code beside it. See the script's docstring.
+      - name: Check where the warnings apply
+        run: python3 tools/ci/check_warning_scope.py
+
   # The C/C++ tests again, under AddressSanitizer, LeakSanitizer and UBSan (--config=asan in
   # .bazelrc), each fatal on its first report. Its own job, so a sanitizer finding and a functional
   # failure read as different things. See docs/static_analysis_plan.md, phase 1.

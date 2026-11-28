@@ -21,16 +21,31 @@ cc_library(
     ],
 )
 
+# The fakes are this project's code, so they are compiled without the -w flexPTP's own sources
+# get: one library per configuration, since fake_port.c sees its test's flexptp_options.h. They
+# used to sit in the same cc_library as flexPTP, under its -w -- the hole flexptp_library() had
+# too. alwayslink, because flexPTP calls into them.
+cc_library(
+    name = "fake_port_osless",
+    testonly = True,
+    srcs = ["fake_port.c"],
+    deps = [
+        ":osless_options",
+        "@flexptp//:headers",
+    ],
+    alwayslink = True,
+)
+
 cc_library(
     name = "flexptp_osless",
     testonly = True,
     srcs = [
-        "fake_port.c",
         "@flexptp//:core_srcs",
         "@flexptp//:servo_kalman_srcs",
     ],
     copts = ["-w"],
     deps = [
+        ":fake_port_osless",
         ":osless_options",
         "@flexptp//:headers",
     ],
@@ -90,15 +105,26 @@ cc_library(
 )
 
 cc_library(
+    name = "fake_port_osless_cli",
+    testonly = True,
+    srcs = ["fake_port.c"],
+    deps = [
+        ":osless_cli_options",
+        "@flexptp//:headers",
+    ],
+    alwayslink = True,
+)
+
+cc_library(
     name = "flexptp_osless_cli",
     testonly = True,
     srcs = [
-        "fake_port.c",
         "@flexptp//:core_srcs",
         "@flexptp//:servo_kalman_srcs",
     ],
     copts = ["-w"],
     deps = [
+        ":fake_port_osless_cli",
         ":osless_cli_options",
         "@flexptp//:headers",
     ],
@@ -130,17 +156,32 @@ cc_library(
 )
 
 cc_library(
-    name = "flexptp_freertos",
+    name = "fakes_freertos",
     testonly = True,
     srcs = [
         "efence_heap.c",
         "fake_port.c",
+    ],
+    hdrs = ["efence_heap.h"],
+    deps = [
+        ":freertos_options",
+        "@flexptp//:headers",
+        # the POSIX port's headers (portmacro.h) come with the kernel library itself
+        "@freertos//:freertos_posix_noheap",
+    ],
+    alwayslink = True,
+)
+
+cc_library(
+    name = "flexptp_freertos",
+    testonly = True,
+    srcs = [
         "@flexptp//:core_srcs",
         "@flexptp//:servo_kalman_srcs",
     ],
-    hdrs = ["efence_heap.h"],
     copts = ["-w"],
     deps = [
+        ":fakes_freertos",
         ":freertos_options",
         "@flexptp//:headers",
         "@freertos//:freertos_posix_noheap",

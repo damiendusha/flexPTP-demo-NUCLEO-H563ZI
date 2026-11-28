@@ -48,3 +48,16 @@ sh_test(
         "//projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo:all_sources",
     ],
 )
+
+# check_warning_scope.py is run directly in CI, not as a test: it drives `bazel aquery` itself.
+# What is tested here is its classification, on synthetic actions. sh_test rather than py_test,
+# for the same reason as tools/hil/BUILD.bazel: no rules_python (D2).
+sh_test(
+    name = "warning_scope_test",
+    srcs = ["run_unittest.sh"],
+    args = ["test_check_warning_scope"],
+    data = [
+        "check_warning_scope.py",
+        "test_check_warning_scope.py",
+    ],
+)

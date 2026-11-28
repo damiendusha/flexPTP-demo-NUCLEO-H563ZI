@@ -51,7 +51,7 @@ their host tests) · [`docs/flexptp_upstream_review.md`](../../../../docs/flexpt
 | 7 | **HIL scenarios** — `tools/hil/scenario.py`, 20 long scenarios: fix regressions, floods, malformed PTP, stacks, health | the board, the host's ptp4l units | as 6, plus the installed bench | ~55 min per image | manual |
 | 8 | **SWD inspection** — `tools/hil/swd.py`: heap, stacks, faults, the console thread, flexPTP's queues | the board, halted for milliseconds | ST-Link | seconds | inside 7, and by hand |
 
-Layers 1–5 are one command, `bazel test //...` — 27 targets, host and target in one graph, so
+Layers 1–5 are one command, `bazel test //...` — 28 targets, host and target in one graph, so
 there is no separate test root to configure. Layers 6–8 need the board.
 
 **The split is not a maturity ladder.** The board layers are not slower versions of the host
@@ -581,7 +581,7 @@ What this exercise taught, each lesson of which changed the code:
 | Job | Asserts |
 |---|---|
 | **Build** (both firmwares × `dbg`, `opt`) | all four images compile and link, with **zero first-party warnings** (`-Werror`); then GCC's `-fanalyzer` over each image's first-party code, also as errors (`--features=analyze`) |
-| **Tests** | `bazel test //...`: layers 1–5, including building ST's OpenOCD from source — a clean clone can flash |
+| **Tests** | `bazel test //...`: layers 1–5, including building ST's OpenOCD from source — a clean clone can flash; then `tools/ci/check_warning_scope.py`: every first-party compile, board and host, is under its warnings and none carries `-w` |
 | **Sanitizers** | the C/C++ tests again under AddressSanitizer, LeakSanitizer and UBSan (`--config=asan`), each fatal on its first report |
 | **Static analysis** | `cppcheck` over each firmware's own directory and over the shared `lib/`; GCC's `-fanalyzer` compiles the first-party host code inside **Tests**, as warnings |
 | **Docs cross-references** | every relative link and in-document anchor in the Markdown resolves |

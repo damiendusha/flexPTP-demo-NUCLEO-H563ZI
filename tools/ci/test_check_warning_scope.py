@@ -1,0 +1,48 @@
+"""The classification in check_warning_scope.py, on synthetic aquery actions. Getting it wrong
+fails nothing on its own -- a hole would simply be called vendored, or assembly, and pass -- so
+the rules are pinned here."""
+import unittest
+
+import check_warning_scope as cws
+
+ARM = "external/+http_archive+arm_gnu_toolchain/bin/arm-none-eabi-gcc"
+HOST = "/usr/bin/gcc"
+BOARD_OK = ["-Wall", "-Wextra", "-Werror"]
+
+
+def action(compiler, src, *flags):
+    return {"arguments": [compiler, *flags, "-c", src, "-o", "x.o"]}
+
+
+class Holes(unittest.TestCase):
+    def test_a_first_party_board_compile_with_the_gate_is_fine(self):
+        self.assertEqual(cws.holes([action(ARM, "projects/p/main.c", *BOARD_OK)]), [])
+
+    def test_minus_w_is_a_hole_whatever_else_is_there(self):
+        """The flexptp_library() case: the features' -Werror and a -w on the same line."""
+        (hole,) = cws.holes([action(ARM, "projects/p/nsd.c", *BOARD_OK, "-w")])
+        self.assertIn("-w", hole[1])
+
+    def test_a_board_compile_missing_werror_is_a_hole(self):
+        (hole,) = cws.holes([action(ARM, "projects/p/main.c", "-Wall", "-Wextra")])
+        self.assertIn("-Werror", hole[1])
+
+    def test_the_host_needs_wall_and_no_minus_w(self):
+        self.assertEqual(cws.holes([action(HOST, "projects/p/test/t.cc", "-Wall")]), [])
+        self.assertEqual(len(cws.holes([action(HOST, "patches/flexptp/test/fake_port.c", "-Wall", "-w")])), 1)
+
+    def test_vendored_and_assembly_are_not_checked(self):
+        self.assertEqual(cws.holes([
+            action(ARM, "external/+vendored+netxduo/common/src/nx_ip.c", "-w"),
+            action(ARM, "third_party/CMSIS/CMSIS_RTOS_V2/cmsis_os2_freertos.c", "-w"),
+            action(ARM, "projects/p/startup/startup.s"),
+            action(ARM, next(iter(cws.IN_TREE_VENDORED)), "-w"),
+        ]), [])
+
+    def test_a_first_party_file_with_a_vendored_looking_name_is_still_checked(self):
+        """Only the exact in-tree paths are exempt, not anything under the same directory."""
+        self.assertEqual(len(cws.holes([action(ARM, "projects/p/lwip_port/mine.c", "-w")])), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -250,6 +250,17 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
    first-party compile without `-Werror` on the board, or without `-Wextra` on the host, is a
    hole; so is a vendored one without `-w`. A script over that output in CI fails on a hole.
    Probe: put `-w` back on the port's compile — it must go red.
+
+   *Done, 2026-11-28:* `tools/ci/check_warning_scope.py`, in the Tests job, with unit tests of its
+   classification (`//tools/ci:warning_scope_test`). Its first run found two more holes of the
+   `flexptp_library` kind, both host-side: the patch tests' fakes (`fake_port.c` in three libraries,
+   `efence_heap.c`) and the FreeRTOS test's shims (`host_support.c`, `cmsis_host_device.c`), each
+   compiled inside a library that put `-w` on vendored code beside it. Each is now a first-party
+   library of its own, and none warned once exposed. Vendored, besides `external/` and
+   `third_party/`: lwIP contrib's `sys_arch.c`, compiled `-w` on purpose. A vendored compile
+   without `-w` is not treated as a hole after all: without the first-party features it has no
+   `-Werror`, so it can only make noise. Probes: `-w` on the port and NSD, and on a host fake —
+   both red, naming the files.
 2. **Measure more flags on first-party code**, each one counted on both firmwares in both
    configurations, then adopted (clean, or worth the fixes) or rejected with its numbers:
    `-Wcast-align=strict` (F62 was an access the silicon rejects), `-Wdouble-promotion` (the FPU
