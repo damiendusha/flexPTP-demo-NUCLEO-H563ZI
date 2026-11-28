@@ -147,6 +147,13 @@ void ETHHW_SetLinkProperties(ETH_TypeDef *eth, bool fastEthernet, bool fullDuple
 
 void ETHHW_ISR(ETH_TypeDef *eth);
 
+/* The driver's hooks: __weak defaults in mac_drv.c, which the network driver of each firmware
+ * (and the host model) replaces. Declared here so that every replacement is checked against the
+ * call it answers -- a hook defined with the wrong signature used to link and run anyway. */
+uint32_t ETHHW_setupPHY(ETH_TypeDef *eth);       // bring the PHY up; returns MODEINIT_* flags
+int ETHHW_ReadCallback(ETHHW_EventDesc *evt);    // a received frame, from the ISR
+int ETHHW_EventCallback(ETHHW_EventDesc *evt);   // transmit done and the other events
+
 /* DMA error reporting. The ISR latches DMACSR's abnormal flags rather than printing them --
  * console output from interrupt context is refused (F68) -- and a thread drains the latch.
  * ETHHW_ReportDmaError() prints and clears if anything is pending, and must be called from a

@@ -294,6 +294,17 @@ cc_args(
     ],
 )
 
+# C only: a function with external linkage and no prototype in scope. Either it should be static,
+# or its declaration belongs in a header that its definition and its callers both include --
+# before this, two files declared flexptp_uev_count() by hand, a test declared ETHHW_ProcessTx(),
+# and newlib's syscall hooks had drifted from newlib's own signatures. A function that only
+# assembly calls (an IRQ handler, the fault reporter) is declared beside its definition.
+cc_args(
+    name = "first_party_c_warnings",
+    actions = ["@rules_cc//cc/toolchains/actions:c_compile_actions"],
+    args = ["-Wmissing-prototypes"],
+)
+
 # The assembler's warnings, fatal on first-party assembly as the compiler's are on C: the startup
 # code and ThreadX's low-level init. None today. The ThreadX port's own .S files are vendored and
 # never see it.
@@ -309,6 +320,7 @@ cc_feature(
     name = "first_party_warnings_feature",
     args = [
         ":first_party_warnings",
+        ":first_party_c_warnings",
         ":first_party_asm_warnings",
     ],
     feature_name = "first_party_warnings",

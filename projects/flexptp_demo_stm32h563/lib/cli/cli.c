@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include <blocking_io/blocking_fifo.h>
+#include <standard_output/serial_io.h>
 #include <standard_output/standard_output.h>
 
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))

@@ -202,6 +202,7 @@ cc_library(
     name = "mac_drv",
     srcs = [
         "eth/mac_drv.c",
+        "eth/mac_drv_internal.h",
         "eth/phy_drv/phy_common.c",
     ],
     hdrs = [
@@ -225,6 +226,7 @@ cc_library(
     name = "mac_drv_textual",
     hdrs = [
         "eth/mac_drv.h",
+        "eth/mac_drv_internal.h",
         "eth/phy_drv/phy_common.h",
     ],
     includes = [
@@ -379,6 +381,7 @@ cc_library(
         "runtime/build_id.c",
         "runtime/cpp_support.cpp",
         "runtime/syscall.c",
+        "runtime/syscalls.h",
         "runtime/sysmem.c",
         "runtime/system_stm32h5xx.c",
     ],

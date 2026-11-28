@@ -4,6 +4,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "lwip/err.h"
+
+struct netif;
+
 typedef struct {
     bool init;
     bool up;
@@ -18,6 +22,9 @@ typedef struct {
  * on the definition says exactly what is missing and why.
  */
 void eth_drv_report(void);
+
+// The netif's init function, for netif_add() in ethernet_lwip.c.
+err_t ethernetif_init(struct netif *netif);
 
 /* Where raw-802.3 (EtherType 0x88F7) PTP frames went, as a histogram over distinct
  * destination MACs. The 802.3 destination is selected inside flexPTP and is otherwise only

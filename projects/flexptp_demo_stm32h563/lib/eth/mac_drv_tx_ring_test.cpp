@@ -18,10 +18,12 @@ using ethmodel::EthModel;
 
 extern "C" void eth_model_tx_ts_cb(std::uint32_t ts_s, std::uint32_t ts_ns, void *tag);
 
-/* ETHHW_ProcessTx() has external linkage in mac_drv.c but is not declared in mac_drv.h --
-   on target its only caller is ETHHW_ISR() in the same file. Declared here rather than added
-   to the header, so the test does not widen the driver's public surface. */
-extern "C" void ETHHW_ProcessTx(ETH_TypeDef *eth);
+/* ETHHW_ProcessTx() has external linkage in mac_drv.c but is not in mac_drv.h -- on target its
+   only caller is ETHHW_ISR() in the same file. Its declaration is in mac_drv_internal.h, which
+   the definition includes too, so the test does not widen the driver's public surface. */
+extern "C" {
+#include "mac_drv_internal.h"
+}
 
 namespace {
 

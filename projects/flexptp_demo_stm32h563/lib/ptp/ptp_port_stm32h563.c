@@ -14,7 +14,7 @@
 
 static unsigned sFreq = 1;
 
-void ptphw_set_pps_freq(double freq) {
+static void ptphw_set_pps_freq(double freq) {
     #ifdef PPS_SIMPLE
         if (freq > 0) {
             /* The nearest power of two, 2^n Hz, whose PPSCTRL code is n + 1. In float and
@@ -75,12 +75,6 @@ void ptphw_set_pps_freq(double freq) {
 #else
 #error "No decision was made on how the PPS signal is generated! Please define either PPS_SIMPLE or PPS_PULSETRAIN!"
 #endif
-}
-
-void ptphw_restart_pps() {
-    double freq = sFreq;
-    ptphw_set_pps_freq(0);
-    ptphw_set_pps_freq(freq);
 }
 
 #ifdef CLI_REG_CMD

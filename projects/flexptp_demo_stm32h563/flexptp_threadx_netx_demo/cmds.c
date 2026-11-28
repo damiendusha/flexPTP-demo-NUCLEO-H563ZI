@@ -32,8 +32,6 @@
 #include "flexptp/ptp_types.h"
 #include "flexptp/task_ptp.h"
 
-/* Defined in main.c alongside flexptp_user_event_cb(). */
-extern uint32_t flexptp_uev_count(unsigned uev);
 
 // ---------------------------------
 
@@ -53,7 +51,7 @@ static void report_byte_pool(const char *label, TX_BYTE_POOL *pool) {
     }
 }
 
-CMD_FUNCTION(os_info) {
+static CMD_FUNCTION(os_info) {
     MSG("OS: ThreadX\nKernel version: %d.%d.%d\n",
         THREADX_MAJOR_VERSION, THREADX_MINOR_VERSION, THREADX_PATCH_VERSION);
 
@@ -234,7 +232,7 @@ static void ptp_core_report(void) {
  * So the prose stays for humans and this exists for the harness: one `key=value` per line, no
  * colour, no alignment, no prose. The contract is the key names.
  */
-CMD_FUNCTION(eth_stats) {
+static CMD_FUNCTION(eth_stats) {
     MSG("BEGIN ethstat\n");
 
 #ifdef ETH_NETXDUO
@@ -300,7 +298,7 @@ CMD_FUNCTION(eth_stats) {
     return 0;
 }
 
-CMD_FUNCTION(eth_info) {
+static CMD_FUNCTION(eth_info) {
     /* Three layers, composed here because this is the only place entitled to see all three:
        the driver's counters, the network-stack driver's, and flexPTP's core state. */
 #ifdef ETH_NETXDUO
@@ -336,7 +334,7 @@ CMD_FUNCTION(eth_info) {
 static PtpConfig s_ptpcfg;
 static bool s_ptpcfg_valid;
 
-CMD_FUNCTION(ptp_cfg) {
+static CMD_FUNCTION(ptp_cfg) {
     if (argc < 1) {
         MSG("usage: ptpcfg {store|show|load}\n");
         return -1;
@@ -365,7 +363,7 @@ CMD_FUNCTION(ptp_cfg) {
     return 0;
 }
 
-CMD_FUNCTION(start_flexptp) {
+static CMD_FUNCTION(start_flexptp) {
     /* `flexptp stop` -- tear flexPTP down through unreg_task_ptp(), the public way an application
      * stops PTP, which nothing in this firmware otherwise calls. It exists because that path had
      * a defect nobody here could reach: flexPTP's lwIP driver returned from its teardown with

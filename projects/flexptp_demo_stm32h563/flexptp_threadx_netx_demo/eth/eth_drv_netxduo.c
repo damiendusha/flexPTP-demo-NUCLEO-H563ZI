@@ -734,6 +734,10 @@ int ETHHW_EventCallback(ETHHW_EventDesc *evt) {
     return 0;
 }
 
+/* Reached only from the vector table in startup_stm32h563zitx.s, which no C header can check;
+   declared here for the one thing a declaration can say, that the external linkage is meant. */
+void ETH_IRQHandler(void);
+
 void ETH_IRQHandler(void) {
     ETHHW_ISR(ETH);
 }

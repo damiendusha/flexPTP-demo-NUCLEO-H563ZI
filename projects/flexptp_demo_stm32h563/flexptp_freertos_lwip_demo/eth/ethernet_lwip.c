@@ -18,7 +18,6 @@ static ip4_addr_t netmask;
 static ip4_addr_t router;
 static struct netif intf;
 
-err_t ethernetif_init(struct netif *netif);
 
 static osTimerId_t checkDhcpTmr;
 
@@ -35,7 +34,7 @@ static bool prevDhcpOK = false;
  *
  * The lock is held only across the reads; the printing is done outside it, since MSG() can
  * block on the console FIFO and holding the core lock there would stall the whole stack. */
-void check_dhcp_state(void *param) {
+static void check_dhcp_state(void *param) {
     LOCK_TCPIP_CORE();
     bool dhcpOK = dhcp_supplied_address(&intf);
     const char *addr = dhcpOK ? ipaddr_ntoa(&(netif_default->ip_addr)) : NULL;
@@ -56,7 +55,7 @@ void check_dhcp_state(void *param) {
     }
 }
 
-void link_chg_cb(struct netif *netif) {
+static void link_chg_cb(struct netif *netif) {
     bool ls = netif_is_link_up(netif);
     MSG("ETH LINK: %s%s", (ls ? (ANSI_COLOR_BGREEN "UP ") : (ANSI_COLOR_BRED "DOWN\n")), ANSI_COLOR_RESET);
 

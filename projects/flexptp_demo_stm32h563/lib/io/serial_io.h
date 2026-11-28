@@ -27,4 +27,7 @@ void serial_io_panic_write(const char * str);
 uint32_t serial_io_isr_drop_count(void);
 void serial_io_note_isr_drop(void);
 
+// Received bytes, from the UART's interrupt: a __weak no-op here, replaced by the CLI.
+void serial_io_rx_callback(const uint8_t *data, uint32_t size);
+
 #endif /* STANDARD_OUTPUT_SERIAL_OUTPUT */

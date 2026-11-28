@@ -650,6 +650,10 @@ void eth_drv_report(void) {
     MSG("  (no driver drop counters, and LWIP_STATS is 0 -- see eth_drv_report())\n");
 }
 
-void ETH_IRQHandler() {
+/* Reached only from the vector table in startup_stm32h563zitx.s, which no C header can check;
+   declared here for the one thing a declaration can say, that the external linkage is meant. */
+void ETH_IRQHandler(void);
+
+void ETH_IRQHandler(void) {
     ETHHW_ISR(ETH);
 }

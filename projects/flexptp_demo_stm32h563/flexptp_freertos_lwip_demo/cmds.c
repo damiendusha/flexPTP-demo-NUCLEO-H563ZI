@@ -24,7 +24,7 @@
 
 // ---------------------------------
 
-CMD_FUNCTION(os_info) {
+static CMD_FUNCTION(os_info) {
     MSG("OS: FreeRTOS\nKernel version: %s\n", tskKERNEL_VERSION_NUMBER);
 
     /* One heap, not ThreadX's two pools: heap_4.c serves task stacks and every other object
@@ -167,8 +167,6 @@ CMD_FUNCTION(os_info) {
  * it asserts nsd.* and drv.* keys that only exist on the other one. Extending the lwIP NSD to
  * match is a real piece of work and is not pretended to be done here.
  */
-/* Defined in main.c alongside flexptp_user_event_cb(). */
-extern uint32_t flexptp_uev_count(unsigned uev);
 
 /* Indexed by PtpBmcaState. Backported verbatim from the ThreadX firmware -- these are flexPTP's
    own states, so nothing here is stack- or RTOS-specific. */
@@ -208,7 +206,7 @@ static void ptp_core_report(void) {
         (unsigned)flexptp_uev_count(PTP_UEV_QUEUE_ERROR));
 }
 
-CMD_FUNCTION(eth_info) {
+static CMD_FUNCTION(eth_info) {
     /* Two layers rather than the ThreadX firmware's three: the driver's counters and flexPTP's
        core state. The middle layer there is ptp_nsd_report(), which reports the project-supplied
        NetX Duo network stack driver -- this firmware uses flexPTP's own bundled nsd_lwip.c
@@ -218,7 +216,7 @@ CMD_FUNCTION(eth_info) {
     return 0;
 }
 
-CMD_FUNCTION(eth_stats) {
+static CMD_FUNCTION(eth_stats) {
     /* `ethstat clear` resets the 802.3 destination histogram. Without a reset the histogram
        is cumulative across profile changes, and "did the new profile move the primary group?"
        cannot be answered from it -- the old profile's entries are still there. */
@@ -303,7 +301,7 @@ CMD_FUNCTION(eth_stats) {
 static PtpConfig s_ptpcfg;
 static bool s_ptpcfg_valid;
 
-CMD_FUNCTION(ptp_cfg) {
+static CMD_FUNCTION(ptp_cfg) {
     if (argc < 1) {
         MSG("usage: ptpcfg {store|show|load}\n");
         return -1;
@@ -332,7 +330,7 @@ CMD_FUNCTION(ptp_cfg) {
     return 0;
 }
 
-CMD_FUNCTION(start_flexptp) {
+static CMD_FUNCTION(start_flexptp) {
     /* `flexptp stop` -- tear flexPTP down through unreg_task_ptp(), the public way an application
      * stops PTP, which nothing in this firmware otherwise calls. It exists because that path had
      * a defect nobody here could reach: flexPTP's lwIP driver returned from its teardown with

@@ -30,6 +30,8 @@
 #include <sys/time.h>
 #include <sys/times.h>
 
+#include "syscalls.h"
+
 
 /* Variables */
 extern int __io_putchar(int ch) __attribute__((weak));
@@ -41,11 +43,11 @@ char **environ = __env;
 
 
 /* Functions */
-void initialise_monitor_handles()
+void initialise_monitor_handles(void)
 {
 }
 
-int _getpid(void)
+pid_t _getpid(void)
 {
   return 1;
 }
@@ -64,29 +66,29 @@ void _exit (int status)
   while (1) {}    /* Make sure we hang here */
 }
 
-__attribute__((weak)) int _read(int file, char *ptr, int len)
+__attribute__((weak)) _ssize_t _read(int file, void *buf, size_t len)
 {
   (void)file;
-  int DataIdx;
+  char *ptr = buf;
 
-  for (DataIdx = 0; DataIdx < len; DataIdx++)
+  for (size_t DataIdx = 0; DataIdx < len; DataIdx++)
   {
-    *ptr++ = __io_getchar();
+    *ptr++ = (char)__io_getchar();
   }
 
-  return len;
+  return (_ssize_t)len;
 }
 
-__attribute__((weak)) int _write(int file, char *ptr, int len)
+__attribute__((weak)) _ssize_t _write(int file, const void *buf, size_t len)
 {
   (void)file;
-  int DataIdx;
+  const char *ptr = buf;
 
-  for (DataIdx = 0; DataIdx < len; DataIdx++)
+  for (size_t DataIdx = 0; DataIdx < len; DataIdx++)
   {
     __io_putchar(*ptr++);
   }
-  return len;
+  return (_ssize_t)len;
 }
 
 int _close(int file)
@@ -109,7 +111,7 @@ int _isatty(int file)
   return 1;
 }
 
-int _lseek(int file, int ptr, int dir)
+_off_t _lseek(int file, _off_t ptr, int dir)
 {
   (void)file;
   (void)ptr;
@@ -117,7 +119,7 @@ int _lseek(int file, int ptr, int dir)
   return 0;
 }
 
-int _open(char *path, int flags, ...)
+int _open(const char *path, int flags, ...)
 {
   (void)path;
   (void)flags;
@@ -125,34 +127,34 @@ int _open(char *path, int flags, ...)
   return -1;
 }
 
-int _wait(int *status)
+pid_t _wait(int *status)
 {
   (void)status;
   errno = ECHILD;
   return -1;
 }
 
-int _unlink(char *name)
+int _unlink(const char *name)
 {
   (void)name;
   errno = ENOENT;
   return -1;
 }
 
-int _times(struct tms *buf)
+clock_t _times(struct tms *buf)
 {
   (void)buf;
-  return -1;
+  return (clock_t)-1;
 }
 
-int _stat(char *file, struct stat *st)
+int _stat(const char *file, struct stat *st)
 {
   (void)file;
   st->st_mode = S_IFCHR;
   return 0;
 }
 
-int _link(char *old, char *new)
+int _link(const char *old, const char *new)
 {
   (void)old;
   (void)new;
@@ -160,13 +162,13 @@ int _link(char *old, char *new)
   return -1;
 }
 
-int _fork(void)
+pid_t _fork(void)
 {
   errno = EAGAIN;
   return -1;
 }
 
-int _execve(char *name, char **argv, char **env)
+int _execve(const char *name, char *const argv[], char *const env[])
 {
   (void)name;
   (void)argv;

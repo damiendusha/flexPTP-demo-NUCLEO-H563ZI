@@ -146,11 +146,16 @@ void serial_io_start(void) {
     }
 }
 
-void GPDMA1_Channel0_IRQHandler() {
+/* Reached only from the vector table in startup_stm32h563zitx.s, which no C header can check;
+   declared here for the one thing a declaration can say, that the external linkage is meant. */
+void GPDMA1_Channel0_IRQHandler(void);
+void USART3_IRQHandler(void);
+
+void GPDMA1_Channel0_IRQHandler(void) {
     HAL_DMA_IRQHandler(&dma);
 }
 
-void USART3_IRQHandler() {
+void USART3_IRQHandler(void) {
     HAL_UART_IRQHandler(&uart);
 }
 

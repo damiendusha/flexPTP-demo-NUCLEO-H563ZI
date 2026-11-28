@@ -57,7 +57,7 @@ void app_stack_error_handler(TX_THREAD *thread_ptr);
 #define TARGET_SYSCLK_HZ  (250000000UL)
 #define TARGET_SYSCLK_MHZ (TARGET_SYSCLK_HZ / 1000000UL)
 
-void init_pll() {
+static void init_pll() {
     RCC_OscInitTypeDef osc;
     RCC_ClkInitTypeDef clk;
 
@@ -134,7 +134,7 @@ void init_pll() {
     // ---------------------
 }
 
-void init_osc_and_clk() {
+static void init_osc_and_clk() {
     // The STM32H5 has no supply-source selection equivalent to the H7's
     // HAL_PWREx_ConfigSupply(PWR_LDO_SUPPLY); the only accepted argument is
     // PWR_EXTERNAL_SOURCE_SUPPLY, which does not apply here.
@@ -162,7 +162,7 @@ void init_osc_and_clk() {
     HAL_SetTickFreq(HAL_TICK_FREQ_1KHZ);
 }
 
-void print_welcome_message() {
+static void print_welcome_message() {
     MSGraw("\033[2J\033[H");
     MSG(ANSI_COLOR_BGREEN "Hi!" ANSI_COLOR_BYELLOW " This is a flexPTP demo for the STMicroelectronics NUCLEO-H563ZI (STM32H563) board.\n\n"
                           "The application is built on Eclipse ThreadX, flexPTP is currently compiled against %s and uses the supplied example %s Network Stack Driver. "
@@ -184,7 +184,7 @@ void print_welcome_message() {
 }
 
 
-void task_startup(void *arg) {
+static void task_startup(void *arg) {
     // initialize the CLI
     cli_init();
 
@@ -213,9 +213,6 @@ void task_startup(void *arg) {
 #endif
         osDelay(1000);
     }
-}
-
-void btn_cb() {
 }
 
 /* Was declared and never defined, so nothing could call it and every HAL initialisation
@@ -250,7 +247,7 @@ void Error_Handler(void) {
     }
 }
 
-void init_randomizer() {
+static void init_randomizer() {
     __HAL_RCC_RNG_CLK_ENABLE();
 
     LL_RNG_Enable(RNG);
@@ -261,7 +258,7 @@ void init_randomizer() {
     srand(LL_RNG_ReadRandData32(RNG));
 }
 
-void init_mpu() {
+static void init_mpu() {
     HAL_MPU_Disable();
 }
 
@@ -483,6 +480,10 @@ static void panic_write_hex32(uint32_t v) {
  *
  * `frame` is the exception stack frame, so the reported PC is the faulting instruction
  * rather than an address inside this handler. */
+/* Called only from the fault handlers below, by name, in their inline assembly -- which the
+   compiler does not see as a call. Declared for the external linkage that needs. */
+void fault_report(const uint32_t *frame, const char *name);
+
 void fault_report(const uint32_t *frame, const char *name) {
     const uint32_t cfsr = SCB->CFSR;
     const uint32_t hfsr = SCB->HFSR;

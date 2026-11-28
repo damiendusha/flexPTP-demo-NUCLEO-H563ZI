@@ -1,4 +1,5 @@
 #include "mac_drv.h"
+#include "mac_drv_internal.h"
 #include "standard_output/standard_output.h"
 #include "stm32h5xx.h"
 
@@ -276,7 +277,7 @@ __weak int ETHHW_ReadCallback(ETHHW_EventDesc *evt) {
     return ETHHW_RET_RX_PROCESSED;
 }
 
-ETHHW_DescFull *ETHHW_AdvanceDesc(ETHHW_DescFull *start, uint16_t n, ETHHW_DescFull *bd, int delta) {
+static ETHHW_DescFull *ETHHW_AdvanceDesc(ETHHW_DescFull *start, uint16_t n, ETHHW_DescFull *bd, int delta) {
     int16_t index = (((uint32_t)(bd)) - ((uint32_t)(start))) / sizeof(ETHHW_DescFull);
     // int16_t startIndex = index;
     index = ((int)index + delta) % n;

@@ -24,7 +24,9 @@
 #include <errno.h>
 #include <stdint.h>
 
+#include "runtime_info.h"
 #include "standard_output/serial_io.h"
+#include "syscalls.h"
 #include "sysmem_bounds.h"
 
 /**
