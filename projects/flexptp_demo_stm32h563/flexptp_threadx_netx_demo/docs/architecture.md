@@ -424,7 +424,7 @@ Three switches are conditional on `DEBUG`, each individually reasoned where it i
 worth collecting in one place because together they mean the two images do not behave
 identically at the API boundary. `DEBUG` is defined by `--config=dbg` (in `toolchain/BUILD.bazel`,
 for every compile action, so NetX Duo and the application agree on `NX_PACKET`'s layout); plain
-`bazel build` is fastbuild, `-O0` *without* it, and is neither configuration:
+`bazel build` is fastbuild, `-Og` *without* it, and is neither configuration:
 
 | Switch | Debug | Release | Consequence |
 |---|---|---|---|

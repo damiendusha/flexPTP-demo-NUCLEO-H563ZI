@@ -202,7 +202,9 @@ in voltage and temperature.*/
  * into "ldrb" at the byte offset it wants -- reintroducing the very fault this works around.
  * That is not hypothetical: the release build HardFaulted at 0x08FFF800 with byte loads
  * visible in the disassembly, while the debug build worked purely because -O0 optimises
- * nothing. volatile forbids the compiler from changing the width of the access. */
+ * nothing. volatile forbids the compiler from changing the width of the access. (Debug is -Og
+ * now, so it would fault too without the volatile: disassembled at -Og, the reads are ldr.w at
+ * 0x800 and 0x804 from a 0x08FFF000 anchor.) */
 #define UNIQUE_DEV_ID_BASE ((volatile const uint32_t *)0x08FFF800)
 
 /* Extract byte n of the 96-bit UID using 32-bit accesses only. */

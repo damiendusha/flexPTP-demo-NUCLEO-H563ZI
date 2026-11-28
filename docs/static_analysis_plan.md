@@ -239,7 +239,7 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
   into flexPTP's library, under its `-w` (found in Phase 2, fixed in `4dfffe0`).
 - **The host tests** compile with `-Wall` only. The CMake suite had `-Wall -Wextra`; the migration
   lost it, the same way it lost `-fanalyzer`.
-- **The `dbg` image is built at `-O0`**, where the flow-dependent warnings — `-Wmaybe-uninitialized`,
+- **The `dbg` image was built at `-O0`** (until item 6 below), where the flow-dependent warnings — `-Wmaybe-uninitialized`,
   `-Wnull-dereference`, `-Warray-bounds`, `-Wstringop-*` — mostly do not run. Only the `opt` build
   sees them, and Phase 2 measured the same kind of difference for the analyzer.
 
@@ -272,7 +272,13 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
    links say (`--print-memory-usage` aside), and consider `-Wl,--fatal-warnings`; likewise the
    startup assembly.
 6. **The optimisation level of `dbg` and fastbuild**, because it decides which of the above can
-   fire at all in a debug build. Measured separately; see the decision it leads to.
+   fire at all in a debug build. *Decided 2026-11-28: both are `-Og` now.* Measured with `dbg`'s
+   flags, both firmwares: text −29 % / −26 % (ThreadX 221 776 → 158 616 B, FreeRTOS
+   224 376 → 165 008 B), within 1.5 % of `-O2`; every level from `-O0` to `-O2` builds clean
+   under `-Werror` with no new warning; first-party functions with a stack frame 250 → 87, the
+   largest 552 → 520 B; and the UID — F62 — is still read with word loads. `-O1` was 1–2 %
+   smaller again and worse to debug, so it was not taken. Both `dbg` images re-verified with S8,
+   and the C++ rules are now asserted on every image the Build jobs make, release included.
 
 **Acceptance.** The audit runs in CI and goes red on the probe; every adopted flag is clean on
 both firmwares in both configurations and has a probe of its own; the vendored survey is

@@ -25,8 +25,10 @@ jobs:
         include:
           - project: flexptp_demo_stm32h563/flexptp_threadx_netx_demo
             target: flexptp-demo
+            cxx_rules: //tools/ci:cxx_rules_test
           - project: flexptp_demo_stm32h563/flexptp_freertos_lwip_demo
             target: flexptp-demo-freertos
+            cxx_rules: //tools/ci:cxx_rules_freertos_test
 
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +49,12 @@ jobs:
       - name: Build
         run: bazel build --config=${{ matrix.config }} //projects/${{ matrix.project }}:${{ matrix.target }}
 
+      # The C++ rules -- no operator new or delete, no __cxa_throw, no RTTI -- asserted on the image
+      # this job built. The Tests job asserts them too, but on the fastbuild image only, and the
+      # release image is the one that ships; the optimiser decides what survives into it.
+      - name: Check the C++ rules on this image
+        run: bazel test --config=${{ matrix.config }} ${{ matrix.cxx_rules }}
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}-${{ matrix.config }}
@@ -58,7 +66,7 @@ jobs:
       # GCC's -fanalyzer over this image's first-party code, as errors -- phase 2 of
       # docs/static_analysis_plan.md, and the only analysis of the files that are never compiled
       # for the host. A switch (--features=analyze) that first-party targets pick up and vendored
-      # code never sees; see toolchain/BUILD.bazel. Its findings differ between -O0 and -O2,
+      # code never sees; see toolchain/BUILD.bazel. Its findings differ between -Og and -O2,
       # which is one more reason it runs in both configurations. Last, so the artifacts above are
       # uploaded whatever it finds.
       - name: Analyse with GCC -fanalyzer

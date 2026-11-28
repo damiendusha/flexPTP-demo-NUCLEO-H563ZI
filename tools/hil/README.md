@@ -465,7 +465,7 @@ design, its one `threads` SKIP, and that skip alone is accepted.
 
 Why both configurations, and what each one catches that the other cannot, is in
 [`testing_architecture.md`](../../projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/testing_architecture.md#build-configurations-what-debug-and-release-mean).
-A plain `bazel build` image is neither: fastbuild is `-O0` without `DEBUG`.
+A plain `bazel build` image is neither: fastbuild is `-Og` without `DEBUG`.
 
 ## Unit tests
 

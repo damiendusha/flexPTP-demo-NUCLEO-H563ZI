@@ -68,11 +68,11 @@ Three compilation modes, and **only two of them are what ships**:
 
 | Mode | How | Flags | `DEBUG` | Text (ThreadX / FreeRTOS) | Use |
 |---|---|---|---|---|---|
-| fastbuild | `bazel build` (no `--config`) | `-O0 -g` | no | 211 120 / 224 432 B | the developer default; what most bench work is done on |
-| **debug** | `--config=dbg` | `-O0 -g3 -ggdb` | **yes** | 221 840 / 224 432 B | the Debug configuration |
+| fastbuild | `bazel build` (no `--config`) | `-Og -g` | no | 150 656 / 165 008 B | the developer default; what most bench work is done on |
+| **debug** | `--config=dbg` | `-Og -g3 -ggdb` | **yes** | 158 616 / 165 008 B | the Debug configuration |
 | **release** | `--config=opt` | `-O2 -g0` | no | 148 640 / 162 656 B | the Release configuration |
 
-**`DEBUG` is what makes a debug image a debug image**, not the `-O0`. It is defined for every
+**`DEBUG` is what makes a debug image a debug image**, not the optimisation level. It is defined for every
 compile action in `dbg` mode (`toolchain/BUILD.bazel`), vendored libraries included, and two
 headers react to it — both ThreadX-side:
 
@@ -83,19 +83,24 @@ headers react to it — both ThreadX-side:
 | `NX_ENABLE_PACKET_DEBUG_INFO` (`nx_user.h`) | on | off | 12 bytes per `NX_PACKET`: owner, file and line for a packet that never came back |
 
 Nothing on the FreeRTOS side reads `DEBUG`, so its debug image is fastbuild's code with more debug
-information — verified byte-identical in every loaded section. ThreadX's debug image is genuinely
+information — verified byte-identical in every loaded section but the build-ID note, which hashes
+the debug information too. ThreadX's debug image is genuinely
 different: 10.7 KB more code. The Bazel migration lost `DEBUG` (CMake applied it as
 `$<$<CONFIG:Debug>:DEBUG>`), and from then until 2026-11-27 `--config=dbg` built neither check; it
 was found writing this document, by comparing the symbol tables.
 
 **Both shipped configurations are verified on hardware, every time.** They fail differently:
 
-- **Release** is the only mode in which the compiler optimises, and two of this port's defects
-  existed only there: F62, a HardFault because the optimiser narrowed a correct word read of the
-  UID registers into the byte loads the silicon rejects — the release build had never booted, and
-  the `-O0` build was fine — and F70, a bounded transmit wait the optimiser deleted. A host test
-  compiles different code with a different compiler for a different instruction set, and
-  fastbuild is `-O0` — so release on the board is the *only* place such a defect can show.
+- **Release** is the only mode optimised fully, and two of this port's defects existed only
+  where the compiler optimised: F62, a HardFault because the optimiser narrowed a correct word
+  read of the UID registers into the byte loads the silicon rejects — the release build had never
+  booted, and the `-O0` build was fine — and F70, a bounded transmit wait the optimiser deleted.
+  Until 2026-11-28 debug and fastbuild were `-O0`, so neither could show such a defect. They are
+  `-Og` now — GCC's level for debugging, which optimises what does not get in a debugger's way,
+  and is where F62's narrowing first appeared — so they meet much of that class too; but `-O2`
+  optimises further, and a host test compiles different code with a different compiler for a
+  different instruction set, so release on the board is still the only place *every* such
+  defect can show.
 - **Debug** is the only mode with the error checks compiled in. A NetX Duo misuse, a thread stack
   that came close to overflowing without faulting, a leaked packet — debug reports them; release
   carries on with undefined behaviour.

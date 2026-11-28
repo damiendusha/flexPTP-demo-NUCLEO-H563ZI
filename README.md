@@ -72,9 +72,9 @@ Three compilation modes, and only two of them are what ships:
 
 | | Command | Flags |
 |---|---|---|
-| development (fastbuild) | `bazel build …` | `-O0 -g` |
+| development (fastbuild) | `bazel build …` | `-Og -g` |
 | **release** | `bazel build --config=opt …` | `-O2 -g0` (the CMake build this replaced shipped `-Og`; see D8 in the [decisions](docs/bazel_decisions.md)) |
-| **debug** | `bazel build --config=dbg …` | `-O0 -g3`, and `DEBUG`, which turns on ThreadX's stack check and NetX Duo's API error checking |
+| **debug** | `bazel build --config=dbg …` | `-Og -g3`, and `DEBUG`, which turns on ThreadX's stack check and NetX Duo's API error checking |
 
 Release and debug are both verified on the board; the plain `bazel build` image is neither. See
 [Testing](#testing).

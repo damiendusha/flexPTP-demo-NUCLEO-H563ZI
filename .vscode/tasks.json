@@ -2,7 +2,7 @@
     // Bazel tasks. The "build (dbg)" labels, and the "build (dbg) + OpenOCD" ones the OpenOCD
     // configurations use, are the preLaunchTasks in launch.json: rename both together.
     //
-    // dbg is -O0 -g3 -ggdb plus DEBUG -- ThreadX's stack check, NetX Duo's API error checking --
+    // dbg is -Og -g3 -ggdb plus DEBUG -- ThreadX's stack check, NetX Duo's API error checking --
     // and opt is -O2 -g0 (toolchain/BUILD.bazel; README "Building"). They land in different
     // bazel-out/ directories, and bazel-bin/ points at whichever was built LAST -- so the ELF
     // under bazel-bin/ is the last build's, and the debug configurations rebuild dbg first.
@@ -13,7 +13,7 @@
     "tasks": [
         {
             "label": "Bazel: build ThreadX (dbg)",
-            "detail": "flexptp-demo, -O0 -g3 and DEBUG -- what the ThreadX debug configurations load",
+            "detail": "flexptp-demo, -Og -g3 and DEBUG -- what the ThreadX debug configurations load",
             "type": "shell",
             "command": "bazel",
             "args": ["build", "--config=dbg", "//projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo:flexptp-demo"],
@@ -33,7 +33,7 @@
         },
         {
             "label": "Bazel: build FreeRTOS (dbg)",
-            "detail": "flexptp-demo-freertos, -O0 -g3 and DEBUG -- what the FreeRTOS debug configurations load",
+            "detail": "flexptp-demo-freertos, -Og -g3 and DEBUG -- what the FreeRTOS debug configurations load",
             "type": "shell",
             "command": "bazel",
             "args": ["build", "--config=dbg", "//projects/flexptp_demo_stm32h563/flexptp_freertos_lwip_demo:flexptp-demo-freertos"],

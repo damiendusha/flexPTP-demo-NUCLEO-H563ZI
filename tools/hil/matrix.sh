@@ -7,10 +7,10 @@
 #   tools/hil/matrix.sh --build-only            # host suites, the four images, their build IDs
 #   tools/hil/matrix.sh --configs opt --firmwares threadx --scenarios health   # a quick pass
 #
-# Why both configurations. `bazel build` with no --config is fastbuild (-O0 -g): what a
+# Why both configurations. `bazel build` with no --config is fastbuild (-Og -g): what a
 # developer flashes, and NEITHER of the two that matter. Release is opt (-O2 -g0), and two of this
 # port's defects only existed above -O0 (F62, a HardFault from a byte access the silicon rejects;
-# F70, a bounded wait the compiler deleted). Debug is dbg (-O0 -g3 -DDEBUG), and DEBUG is what
+# F70, a bounded wait the compiler deleted). Debug is dbg (-Og -g3 -DDEBUG), and DEBUG is what
 # turns on the ThreadX software stack check and NetX Duo's API error checking -- error paths a
 # release build has compiled out. Each catches what the other cannot, so a change is verified on
 # both. See projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/testing_architecture.md.
