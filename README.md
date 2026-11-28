@@ -396,7 +396,7 @@ docs/               repository-level documents: the Bazel migration, its decisio
 patches/
   flexptp/          eleven fixes, filed upstream or ready to be, applied by the fetch, deleted as each merges;
     test/           and the host tests that run flexPTP's real engine against them
-  embfmt/           one patch, four formatting defects
+  embfmt/           two patches, five formatting defects
 projects/flexptp_demo_stm32h563/
   lib/              shared by both firmwares:
     eth/              the MAC driver (mac_drv.c), PHY driver, framer, link state, and their host tests
@@ -440,15 +440,17 @@ that matters:
   found them in [`docs/flexptp_upstream_review.md`](docs/flexptp_upstream_review.md). The first
   three this project carried — the servo NaN latch (F59), the IGMP extension point and the
   non-blocking heartbeat enqueue (F80) — were taken upstream in `RC1.0-17`.
-- **embfmt, one** — carrying **four** defects across **two** findings: `%ll` conversions
-  dropped and NaN rendered as `0.0000` ([F60](projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/port_review.md)), plus small `%e` values
+- **embfmt, two** — carrying **five** defects: `%ll` conversions dropped and NaN rendered as
+  `0.0000` ([F60](projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/port_review.md)), small `%e` values
   swallowed by a pre-normalisation rounding constant and a `%f`/`%e` rounding carry that
-  subtracted 10 instead of 10^precision ([F66](projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/port_review.md)).
+  subtracted 10 instead of 10^precision ([F66](projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/port_review.md)),
+  and `%l` read as 64 bits, which made `%lu` misprint on this target and kept `MSG()` from being
+  format-checked ([static analysis plan, phase 3](docs/static_analysis_plan.md)).
   See [`patches/embfmt/README.md`](patches/embfmt/README.md).
 
 ### Printing and logging
 
-In this project the memory-heavy `printf()` is replaced by the more embedded-optimized `MSG()` function backed by the `embfmt` library. Parameters and format specifiers are fully `printf()` compatible.
+In this project the memory-heavy `printf()` is replaced by the more embedded-optimized `MSG()` function backed by the `embfmt` library. Its format specifiers are `printf()`'s, though not all of them: `d i u x X p c s f e`, the flags `0`, space and `+`, a width (or `*`) and a precision on numbers, and the lengths `l` and `ll` -- no `-` flag, no width on `%s`, no `h`, `hh`, `z`, `j` or `t`, and no `o`, `g` or `a`. The `-` is the one to remember: `%-10s` desynchronises the argument walk, and once BusFaulted the board. `MSG()` is declared `format(printf)`, so GCC checks every call's arguments against its format, under `-Werror` in first-party code; a `uint32_t` takes `PRIu32` or `PRIX32`, which is right on the target and on the host alike.
 
 ### CLI commands
 

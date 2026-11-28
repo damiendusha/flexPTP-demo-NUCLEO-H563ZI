@@ -60,13 +60,15 @@ source, with two exceptions, both carried as patches that **the fetch applies**:
 > [`patches/flexptp/README.md`](../../../../patches/flexptp/README.md); the review that found them
 > is [`docs/flexptp_upstream_review.md`](../../../../docs/flexptp_upstream_review.md).
 >
-> **embfmt — one patch file, four defects.** `%ll` conversions dropped and NaN rendered as
+> **embfmt — two patch files, five defects.** `%ll` conversions dropped and NaN rendered as
 > `0.0000` ([F60](port_review.md#f60--embfmt-drops-ll-conversions-and-renders-nan-as-00000-resolved)),
-> plus small `%e` values swallowed by a pre-normalisation rounding constant and a `%f`/`%e`
+> small `%e` values swallowed by a pre-normalisation rounding constant and a `%f`/`%e`
 > rounding carry that subtracted 10 rather than 10^precision
-> ([F66](port_review.md#f66--embfmt-misreports-small-e-values-and-any-rounding-carry-resolved)).
-> Two findings, four defects, one patch file — the three counts that have been confused for
-> each other. See [patches/embfmt/README.md](../../../../patches/embfmt/README.md).
+> ([F66](port_review.md#f66--embfmt-misreports-small-e-values-and-any-rounding-carry-resolved)),
+> all in `0001`; and `%l` read as 64 bits, in `0002`, found when `MSG()` was made
+> format-checked ([static analysis plan](../../../../docs/static_analysis_plan.md), phase 3).
+> Two findings and a phase-3 result, five defects, two patch files — counts that have been
+> confused for each other. See [patches/embfmt/README.md](../../../../patches/embfmt/README.md).
 >
 > **A patch cannot be skipped any more.** The patched tree is what lands in Bazel's repository
 > cache, so there is no working tree that can be pristine, patched, or neither. That matters

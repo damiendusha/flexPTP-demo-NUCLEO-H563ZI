@@ -1,5 +1,6 @@
 #include "phy_common.h"
 
+#include <inttypes.h>
 #include <memory.h>
 
 #include <standard_output/standard_output.h>
@@ -543,11 +544,11 @@ PHY_Event phy_get_event() {
 void phy_print_full_name() {
     if (phyName[0] != '\0') {
         MSG("PHY: " ANSI_COLOR_BYELLOW "%s" ANSI_COLOR_RESET
-            " (rev. %d) @" ANSI_COLOR_CYAN "%d\n" ANSI_COLOR_RESET,
+            " (rev. %d) @" ANSI_COLOR_CYAN "%" PRIu32 "\n" ANSI_COLOR_RESET,
             phyName, phyId.revision, phyAddr);
     } else {
-        MSG("PHY: " ANSI_COLOR_BYELLOW "UNKOWN, OUI: %X, MODEL: %u" ANSI_COLOR_RESET
-            " (rev. %d) @" ANSI_COLOR_CYAN "%d\n" ANSI_COLOR_RESET,
+        MSG("PHY: " ANSI_COLOR_BYELLOW "UNKOWN, OUI: %" PRIX32 ", MODEL: %u" ANSI_COLOR_RESET
+            " (rev. %d) @" ANSI_COLOR_CYAN "%" PRIu32 "\n" ANSI_COLOR_RESET,
             phyId.OUI, phyId.model, phyId.revision, phyAddr);
     }
 }
@@ -587,7 +588,7 @@ static void phy_read_range(uint32_t firstAddr, uint16_t len) {
         uint32_t regVal;
         READ(a, regVal);
         if (regVal != 0) {
-            MSG(ANSI_COLOR_BYELLOW "%04X" ANSI_COLOR_RESET ": " ANSI_COLOR_CYAN "%04X\n" ANSI_COLOR_RESET, a, regVal);
+            MSG(ANSI_COLOR_BYELLOW "%04" PRIX32 ANSI_COLOR_RESET ": " ANSI_COLOR_CYAN "%04" PRIX32 "\n" ANSI_COLOR_RESET, a, regVal);
         }
     }
 }

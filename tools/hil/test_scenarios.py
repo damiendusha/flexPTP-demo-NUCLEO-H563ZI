@@ -8,6 +8,7 @@ receive-path fix is only as good as the packets it sends.
 import struct
 import unittest
 
+import checks
 import ptp_fuzz
 from scenario import expand
 from scenarios import PRESETS, SCENARIOS, eui64, offsets, parse_master_own, sync_lines
@@ -79,6 +80,41 @@ class Registry(unittest.TestCase):
         self.assertEqual(expand(["robust", "u1"]), ["fuzz", "u1"])
         with self.assertRaises(SystemExit):
             expand(["nope"])
+
+
+class CppCtor(unittest.TestCase):
+    """check_cpp_ctor() on canned osinfo replies."""
+
+    class Board:
+        def __init__(self, reply):
+            self.reply = reply
+
+        def cmd(self, _):
+            return self.reply
+
+    def run_check(self, reply):
+        return checks.check_cpp_ctor(self.Board(reply), checks.Context())
+
+    def test_ok_and_a_real_standard_pass(self):
+        result = self.run_check("C++ static init: ok (C++202002)\n")
+        self.assertEqual(result.status, checks.Status.PASS)
+        self.assertEqual(result.data["cplusplus"], 202002)
+
+    def test_a_constructor_that_did_not_run_fails(self):
+        """The old check passed both of these, on their first word."""
+        for marker in ("DID NOT RUN", "RAN BUT CLOBBERED"):
+            result = self.run_check(f"C++ static init: {marker} (C++202002)\n")
+            self.assertEqual(result.status, checks.Status.FAIL, marker)
+            self.assertIn(marker, result.detail)
+
+    def test_a_misread_long_fails(self):
+        """What embfmt printed for %lu before patches/embfmt/0002."""
+        result = self.run_check("C++ static init: ok (C++867591983928594)\n")
+        self.assertEqual(result.status, checks.Status.FAIL)
+
+    def test_no_line_fails(self):
+        self.assertEqual(self.run_check("C++ static init: ok\n").status, checks.Status.FAIL)
+        self.assertEqual(self.run_check("").status, checks.Status.FAIL)
 
 
 if __name__ == "__main__":

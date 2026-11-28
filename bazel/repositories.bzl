@@ -119,7 +119,10 @@ def _vendored_impl(_mctx):
         build_file = "//bazel:embfmt.BUILD",
         commit = "670a34997010e8a564053f35511ff9cf56fd7523",
         patch_args = ["-p1"],
-        patches = ["//patches/embfmt:0001-formatting-fixes.patch"],
+        patches = [
+            "//patches/embfmt:0001-formatting-fixes.patch",
+            "//patches/embfmt:0002-long-is-long.patch",
+        ],
         remote = "https://github.com/epagris/embfmt.git",
     )
 

@@ -271,6 +271,36 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
    `-Wduplicated-branches`, `-Wlogical-op`, `-Wvla`, and `-Wconversion`/`-Wsign-conversion`
    (expected to be noisy on register code; measure before deciding, and consider them per
    library rather than everywhere). `-Wstack-usage=` belongs with Phase 7's stack bounds.
+
+   *First result, 2026-11-28: the console was never format-checked at all.* `-Wformat=2` was
+   silent because `MSG()` had no `format(printf)` attribute, so no format reaching it was ever
+   compared with its arguments. Declared printf-like, it found nine calls on the target passing a
+   `uint32_t` -- an `unsigned long` there -- to an `int` conversion (twelve conversions), and one
+   on the host passing a `size_t` to a `*` width. All harmless where `int` and `long` are both
+   32 bits; the reason the attribute could not just be added was the defect underneath. embfmt
+   read `l` as 64 bits, so GCC's own fix-it, `%lu`, would have taken two words for one -- the
+   `C++867591983928594` `osinfo` once printed, worked around with a cast. Now
+   `patches/embfmt/0002` makes `l` read a `long` and `ll` a `long long`; the calls use
+   `PRIu32`/`PRIX32`, right on both platforms; `osinfo` prints `%lu` uncast; and the HIL check
+   `cpp_ctor` asserts the number, which only the target can prove (it also stopped taking the
+   first word of `DID NOT RUN` as a pass). The same firmware built without `0002`, on the board:
+   `cpp_ctor` FAIL on `C++6556890167213495570`, and the PHY address printed as `@212416197558279`
+   -- `PRIu32` is `"lu"` under newlib, so the new calls depend on the patch. One of the ten hid a
+   real defect: `cli.c`'s `hist` padding was computed unsigned, whatever its cast
+   said, and with no commands registered wrapped to a width of 4 294 967 295. Probe:
+   `MSG("%u", (uint64_t)1)` fails the build. What the attribute cannot see is a conversion
+   embfmt lacks but C has -- the `-` flag above all, which faulted the board once -- listed in
+   `standard_output.h`.
+
+   Two lessons for the measurement itself. The first tally was seven calls, not nine: a warning
+   whose location is a macro (`ANSI_COLOR_*`) is reported in `term_colors.h`, reached through
+   `bazel-out/.../_virtual_includes/`, which the script took for a vendored header -- so first-party
+   headers seen through an `include_prefix` must count as ours, and the per-flag numbers are
+   re-taken that way before anything is adopted or rejected. And the host sees what the target
+   cannot (a 64-bit `size_t`), so format warnings are read on both. Separately, `--config=asan`
+   now runs without `-fanalyzer`: under UBSan it reported UBSan's own NULL tests on `memset`'s and
+   `strlen`'s arguments as `-Wanalyzer-deref-before-check`, and the plain host build already
+   analyses the same code.
 3. **Look under the vendored `-w`, once.** Compile flexPTP, NetX Duo, ThreadX, the HAL, lwIP,
    FreeRTOS and embfmt with `-Wall -Wextra`, without `-Werror`, and triage what appears. flexPTP
    first, since U9 is exactly this kind of finding and the upstream route exists. A report, not

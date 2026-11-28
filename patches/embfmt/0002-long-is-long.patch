@@ -1,0 +1,59 @@
+diff --git a/embformat.c b/embformat.c
+index ea3e944..81b034a 100644
+--- a/embformat.c
++++ b/embformat.c
+@@ -14,10 +14,11 @@
+ 
+ #define FORMAT_DELIMITER ('%')
+ 
+-// format length ((nothing),l)
++// format length ((nothing),l,ll)
+ typedef enum {
+     LEN_NORMAL,
+-    LEN_LONG
++    LEN_LONG,
++    LEN_LONG_LONG
+ } FmtLength;
+ 
+ // format flags ((nothing),0)
+@@ -243,10 +244,15 @@ static int pfn_integer(va_list *va, FmtWord *fmt, char *outbuf, size_t free_spac
+     bool negative = false;
+     if (fmt->type == SIGNED_INTEGER) { // for signed integers
+         int64_t si;
++        // Each length reads the type C gives it. 'l' used to read 64 bits, as 'll' does, which
++        // is right only where long is 64-bit: on a 32-bit target "%lu" took two words for a
++        // 32-bit argument and printed garbage, for that conversion and every one after it.
+         if (fmt->length == LEN_NORMAL) { // ...without length specifiers
+             si = va_arg((*va), int);
+-        } else { // ...with length specifiers
+-            si = va_arg((*va), int64_t);
++        } else if (fmt->length == LEN_LONG) {
++            si = va_arg((*va), long);
++        } else {
++            si = va_arg((*va), long long);
+         }
+ 
+         // absolute value
+@@ -260,8 +266,10 @@ static int pfn_integer(va_list *va, FmtWord *fmt, char *outbuf, size_t free_spac
+         if (fmt->length == LEN_NORMAL) {                                                                                                    // ...without length specifiers
+             unsigned int d = va_arg((*va), unsigned int);
+             u = d;
+-        } else { // ...with length specifiers
+-            u = va_arg((*va), uint64_t);
++        } else if (fmt->length == LEN_LONG) {
++            u = va_arg((*va), unsigned long);
++        } else {
++            u = va_arg((*va), unsigned long long);
+         }
+     }
+ 
+@@ -600,7 +608,8 @@ static int process_format_word(char *str, FmtWord *word, int *rewind) {
+     if (*str == 'l') {
+         word->length = LEN_LONG;
+         str++;
+-        if (*str == 'l') { // "ll": already handled as 64-bit by LEN_LONG
++        if (*str == 'l') { // "ll"
++            word->length = LEN_LONG_LONG;
+             str++;
+         }
+     }

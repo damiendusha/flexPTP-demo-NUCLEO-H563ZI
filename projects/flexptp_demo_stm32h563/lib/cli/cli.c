@@ -230,10 +230,12 @@ void process_cli_line(char *pLine) {
         // ---- BUILT-IN commands ----
 
         // print "?"
-        MSG("\n\n" ANSI_COLOR_BYELLOW "?" ANSI_COLOR_CYAN "%*cPrint this help (%d/%d)" ANSI_COLOR_RESET "\n", sHelpPadding, ' ', sCliCmdCnt, CLI_MAX_CMD_CNT);
+        MSG("\n\n" ANSI_COLOR_BYELLOW "?" ANSI_COLOR_CYAN "%*cPrint this help (%d/%d)" ANSI_COLOR_RESET "\n", (int)sHelpPadding, ' ', sCliCmdCnt, CLI_MAX_CMD_CNT);
 
-        // print "hist"
-        uint32_t histPadding = MAX(((int32_t)sHelpPadding) - (strlen(CLI_HISTORY_CMD) - 1), 1);
+        // print "hist". In int throughout: strlen() is a size_t, which made the subtraction
+        // unsigned whatever sHelpPadding was cast to, and with no commands registered
+        // (sHelpPadding 2) it wrapped to 4294967295 and MAX() kept that as the width.
+        int histPadding = MAX((int)sHelpPadding - ((int)strlen(CLI_HISTORY_CMD) - 1), 1);
         MSG(ANSI_COLOR_BYELLOW CLI_HISTORY_CMD ANSI_COLOR_CYAN "%*cPrint command history" ANSI_COLOR_RESET "\n", histPadding, ' ');
 
         // --------------
@@ -428,9 +430,9 @@ static void get_line(char *pStr, size_t *pLen) {
                             }
 
                             // replace input line
-                            MSGchar('\r');          // return carriage
-                            MSG("%*c", *pLen, ' '); // fill line with spaces
-                            MSGchar('\r');          // return carriage again
+                            MSGchar('\r');                // return carriage
+                            MSG("%*c", (int)*pLen, ' '); // fill line with spaces
+                            MSGchar('\r');                // return carriage again
 
                             if (histIdx > -1) {
                                 char *histLine = sppCmdHistStk[histIdx];

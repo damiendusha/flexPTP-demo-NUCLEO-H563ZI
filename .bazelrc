@@ -37,6 +37,11 @@ build --per_file_copt=^projects/.*,^patches/flexptp/test/.*,^tools/.*@-Wextra,-W
 build:asan --features=asan --features=ubsan
 test:asan --test_env=ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:check_initialization_order=1
 test:asan --test_env=UBSAN_OPTIONS=print_stacktrace=1
+# And without -fanalyzer, which the plain host build already runs over the same code. Under UBSan
+# it also reads what UBSan inserts -- a NULL test on each argument of a nonnull function such as
+# memset or strlen, placed after the pointer has been used -- and reports each one as
+# -Wanalyzer-deref-before-check (blocking_fifo.c, cli.c): noise about the instrumentation.
+build:asan --per_file_copt=.*@-fno-analyzer
 
 # Keep the lockfile honest: a resolution that would change it is an error, not a silent update.
 common --lockfile_mode=error

@@ -238,22 +238,46 @@ def check_osinfo(board: Board, ctx: Context) -> CheckResult:
     )
 
 
+# Every value __cplusplus has had. Moving to a standard not listed here fails cpp_ctor, which then
+# needs the new value added.
+CPLUSPLUS_VALUES = {199711, 201103, 201402, 201703, 202002, 202302}
+
+
 def check_cpp_ctor(board: Board, ctx: Context) -> CheckResult:
-    """The C++ proof TU's static constructor ran before main().
+    """The C++ proof TU's static constructor ran before main(), and MSG() can print a long.
 
     Valid from S1. Proves __libc_init_array reaches .init_array, which is the one part of
     the C++ toolchain configuration that cannot be verified by the build alone.
+
+    The status must be the whole word "ok": the firmware's other answers are "DID NOT RUN" and
+    "RAN BUT CLOBBERED", and this check once took the first word of either as a pass.
+
+    The standard after it is __cplusplus, an unsigned long, printed with %lu. Anything that is
+    not a real __cplusplus value is embfmt misreading the 'l' -- what it did before
+    patches/embfmt/0002, where "C++867591983928594" stood for 202002. Only the target can show
+    that: long is 64-bit on the host, which is the one place the old reading was right.
     """
     out = board.cmd("osinfo")
-    m = re.search(r"C\+\+ static init:\s*(\S+)", out)
+    m = re.search(r"C\+\+ static init:\s*(.*?)\s*\(C\+\+(\d+)\)", out)
     if not m:
         return CheckResult(
             "cpp_ctor",
             Status.FAIL,
-            "no 'C++ static init:' marker in osinfo -- constructor did not run",
+            "no 'C++ static init: <status> (C++<standard>)' line in osinfo",
             {"raw": out},
         )
-    return CheckResult("cpp_ctor", Status.PASS, m.group(1), {"marker": m.group(1)})
+    marker, std = m.group(1), int(m.group(2))
+    data = {"marker": marker, "cplusplus": std}
+    if marker != "ok":
+        return CheckResult("cpp_ctor", Status.FAIL, f"static constructor: {marker}", data)
+    if std not in CPLUSPLUS_VALUES:
+        return CheckResult(
+            "cpp_ctor",
+            Status.FAIL,
+            f"C++{std} is not a value __cplusplus has had: the %lu that printed it misread its argument",
+            data,
+        )
+    return CheckResult("cpp_ctor", Status.PASS, f"ok, C++{std}", data)
 
 
 # The exception and interrupt priorities docs/architecture.md documents, as the firmware must

@@ -1,5 +1,6 @@
 #include "cmds.h"
 
+#include <inttypes.h>
 #include <string.h>
 
 #include "tx_api.h"
@@ -156,10 +157,11 @@ CMD_FUNCTION(os_info) {
         }
     }
 
-    /* %u, not %lu: embfmt mishandles the 'l' length modifier here and printed
-       "C++867591983928594" for a value of 202002. unsigned long is 32-bit on this target so
-       the cast is lossless. Same family as F60/F66. */
-    MSG("C++ static init: %s (C++%u)\n", cpp_static_init_status(), (unsigned)cpp_standard());
+    /* %lu, for the unsigned long it is. This line once had to cast to unsigned and print %u:
+       embfmt read 'l' as 64 bits and printed "C++867591983928594" for 202002. Fixed by
+       patches/embfmt/0002-long-is-long.patch, and the cpp_ctor check on the bench asserts the
+       number, so the patch is proved where long is 32-bit, which the host cannot do. */
+    MSG("C++ static init: %s (C++%lu)\n", cpp_static_init_status(), cpp_standard());
 
     report_build_id();
 
@@ -167,7 +169,7 @@ CMD_FUNCTION(os_info) {
     // Report the count so that loss is visible instead of assumed to be zero.
     uint32_t isrDrops = serial_io_isr_drop_count();
     if (isrDrops > 0U) {
-        MSG("Console messages dropped in ISR context: %u\n", isrDrops);
+        MSG("Console messages dropped in ISR context: %" PRIu32 "\n", isrDrops);
     }
 
     return 0;

@@ -1,6 +1,6 @@
 # embfmt patches
 
-Patches against the pinned embfmt revision (`670a349`), applied **by the Bazel fetch**.
+Patches against the pinned embfmt revision (`670a349`), applied **by the Bazel fetch**, in order.
 
 `//bazel/repositories.bzl` lists them in the `patches` attribute of the `new_git_repository`
 for `@embfmt`, so they are part of fetching the dependency: the patched tree is what lands in
@@ -51,3 +51,19 @@ One residual, left alone: `%e` renders a mantissa that rounds up to ten as `10.0
 rather than re-normalising to `1.000000e+1`, and the exponent is not zero-padded (`e+0`, not
 `e+00`). Both are cosmetic, the value is correct, and nothing in this project prints `%e`
 outside the three servo commands.
+
+### `0002-long-is-long.patch` — **permanent, keep**
+
+| Change | Why |
+|---|---|
+| `l` reads a `long`, `ll` a `long long` | `pfn_integer()` read 64 bits for either, which is right only where `long` is 64-bit. On this target `%lu` took two words for a 32-bit argument and misprinted it and every conversion after it: `osinfo` once gave the C++ standard as `C++867591983928594`, and was given a cast to `unsigned` and `%u` to print `202002`. 0001's `ll` fix leaned on the old reading ("`LEN_LONG` already reads 64-bit arguments"); `ll` now has a length of its own |
+
+What it unblocked is why it exists: `MSG()` is declared `format(printf, 1, 2)`
+(`lib/io/standard_output.h`), which is only honest once every length embfmt accepts means what
+GCC's check assumes. Before, the attribute would have been worse than none -- GCC's fix-it for a
+`uint32_t` passed to `%u` is `%lu`, the one case that was broken. See
+[`docs/static_analysis_plan.md`](../../docs/static_analysis_plan.md), phase 3, item 2.
+
+Verified on the target, because the host cannot show it: `long` is 64-bit there, the one place
+the old reading was right. `osinfo` prints `__cplusplus` with `%lu` and no cast, and the HIL check
+`cpp_ctor` fails on any number that is not a real `__cplusplus` value.

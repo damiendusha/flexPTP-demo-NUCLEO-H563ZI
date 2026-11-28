@@ -4,6 +4,7 @@
 
 #include <cmsis_compiler.h> // __get_PRIMASK, __disable_irq, __enable_irq
 
+#include <inttypes.h>
 #include <memory.h>
 
 #include <stm32h5xx_hal.h>
@@ -421,7 +422,7 @@ __attribute__((unused)) static void ETHHW_PrintRingBufStatus(ETH_TypeDef *eth,
     MSG("|\n");
 
     // mark current descriptor position
-    MSG("%*c", (uint32_t)2 * current + 5, ' ');
+    MSG("%*c", 2 * current + 5, ' ');
     MSG("^\n");
 }
 
@@ -729,7 +730,7 @@ void ETHHW_ReportDmaError(void) {
         return;
     }
 
-    MSG("ETH: %u DMA error interrupt(s), DMACSR flags 0x%08X:", count, flags);
+    MSG("ETH: %" PRIu32 " DMA error interrupt(s), DMACSR flags 0x%08" PRIX32 ":", count, flags);
     if (flags & ETH_DMACSR_RBU) {
         MSG(" RBU(rx ring exhausted)");
     }
