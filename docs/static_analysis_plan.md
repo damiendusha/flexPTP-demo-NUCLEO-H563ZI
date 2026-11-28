@@ -301,6 +301,27 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
    now runs without `-fanalyzer`: under UBSan it reported UBSan's own NULL tests on `memset`'s and
    `strlen`'s arguments as `-Wanalyzer-deref-before-check`, and the plain host build already
    analyses the same code.
+
+   *Measured, 2026-11-28,* with the format check in place and first-party headers counted as
+   ours: each flag on every first-party compile of both firmwares, `dbg` and `opt`, warnings
+   only. "Ours" is distinct sites; "vendored" is vendored headers reached from our compiles,
+   which a first-party `-Werror` would fail on just the same.
+
+   | Flag | Ours, dbg / opt | Vendored | Where | Outcome |
+   |---|---|---|---|---|
+   | `-Wdouble-promotion` `-Wshadow` `-Wformat=2` `-Wformat-overflow=2` `-Wformat-truncation=2` `-Wnull-dereference` `-Wduplicated-cond` `-Wlogical-op` `-Wvla` `-Walloca` `-Wpointer-arith` | 0 / 0 | 0 | | **adopted**, each probed: a snippet written to trigger it fails the build naming it. `-Wnull-dereference` fails only in `opt`; the path isolation it rides on does not run at `-Og` |
+   | `-Wstrict-prototypes` `-Wold-style-definition` | 0 / 0 | 0 | | **not adopted**: C compiles as GCC 15's default `gnu23`, where `int f()` is already a prototype (`f(1)` is an error) and an old-style definition already warns. Nothing pins `-std=` for C; a compiler bump that changed the default would want to |
+   | `-Wformat-signedness` | 1 / 1 (3 conversions) | 0 | ThreadX `cmds.c:57`: kernel version macros, `int`, to `%u` | next |
+   | `-Wundef` | 1 / 1 | 2 | lwIP port `sys_arch.h:55` (`LWIP_COMPAT_MUTEX`); the HAL's hash header (`USE_HAL_HASH_SUSPEND_RESUME`), which our `hal_conf.h` does not define | next |
+   | `-Wcast-align=strict` | 2 / 2 | 0 | `mac_drv.c` | next |
+   | `-Wduplicated-branches` | 2 / 0 | 0 | `eth_drv_lwip.c`, `dbg` only | next |
+   | `-Wsign-conversion` | 4 / 4 | 0 | `phy_common.c` 2, `cli.c`, the port | next |
+   | `-Wfloat-conversion` | 2 / 2 | 0 | the port, `ptp_port_stm32h563.c` | next |
+   | `-Wswitch-enum` | 2 / 2 | 0 | FreeRTOS `main.c` | next |
+   | `-Wcast-qual` | 1 / 1 | 0 | `nsd_netxduo.c` | next |
+   | `-Wconversion` | 24 / 24 | 0 | `mac_drv.c` 9, `cli.c` 8, `phy_common.c` 3, … | to decide |
+   | `-Wmissing-prototypes` | 69 / 69 | 0 | both `main.c` 18, `syscall.c` 18, `cmds.c` 10, … | to decide |
+   | `-Wredundant-decls` | 2 / 2 | 140 | `sysmem.c`; NetX Duo's `nx_ip.h`, `nx_udp.h`, `nx_ipv4.h`, ThreadX's `tx_port.h` | **rejected**: the vendored headers reach us through `-I`, not `-isystem`, so they would fail first-party compiles |
 3. **Look under the vendored `-w`, once.** Compile flexPTP, NetX Duo, ThreadX, the HAL, lwIP,
    FreeRTOS and embfmt with `-Wall -Wextra`, without `-Werror`, and triage what appears. flexPTP
    first, since U9 is exactly this kind of finding and the upstream route exists. A report, not

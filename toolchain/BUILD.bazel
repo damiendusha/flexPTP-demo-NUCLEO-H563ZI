@@ -231,6 +231,24 @@ cc_args(
 # compiler is pinned by sha256 in MODULE.bazel: a new diagnostic can only arrive in the commit
 # that bumps the toolchain, which is where it should be dealt with. Escape hatch, for bisecting
 # or a half-finished refactor: --features=-first_party_warnings
+#
+# Beyond -Wall -Wextra: the flags phase 3 of docs/static_analysis_plan.md measured at zero on
+# first-party code, both firmwares, dbg and opt, each probed to fail the build. Kept because each
+# names a mistake this code could make and nothing else would catch:
+#
+#   -Wdouble-promotion      the FPU is single-precision: an accidental double is a library call
+#   -Wshadow                a local hiding a global or a parameter, in code full of both
+#   -Wformat=2              -Wformat-nonliteral and -security too: MSG() is format-checked
+#   -Wformat-overflow=2     and -truncation=2: the sprintf family, at its stricter level
+#   -Wnull-dereference      a path the optimiser proves dereferences NULL; opt only, in effect:
+#                           the path isolation it rides on does not run at -Og (probed)
+#   -Wduplicated-cond       an if/else-if chain testing the same condition twice
+#   -Wlogical-op            && where & was meant, or a test that is always true or false
+#   -Wvla, -Walloca         no stack allocation of a size decided at run time, on 2 KiB stacks
+#   -Wpointer-arith         arithmetic on void * or a function pointer
+#
+# Not -Wstrict-prototypes or -Wold-style-definition: C compiles as GCC 15's default gnu23, where
+# `int f()` is already a prototype and an old-style definition already warns.
 cc_args(
     name = "first_party_warnings",
     actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
@@ -238,6 +256,17 @@ cc_args(
         "-Wall",
         "-Wextra",
         "-Wno-unused-parameter",
+        "-Wdouble-promotion",
+        "-Wshadow",
+        "-Wformat=2",
+        "-Wformat-overflow=2",
+        "-Wformat-truncation=2",
+        "-Wnull-dereference",
+        "-Wduplicated-cond",
+        "-Wlogical-op",
+        "-Wvla",
+        "-Walloca",
+        "-Wpointer-arith",
         "-Werror",
     ],
 )
