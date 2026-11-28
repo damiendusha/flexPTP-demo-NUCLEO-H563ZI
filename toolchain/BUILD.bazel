@@ -151,6 +151,12 @@ cc_args(
         # for an image it did not test (finding GI-01).
         "-Wl,--build-id=sha1",
         "-Wl,--print-memory-usage",
+        # A link warning fails the link, for D13's reason: the linker is pinned with the compiler,
+        # so a new warning can only arrive in the commit that bumps it. None today -- measured
+        # over every firmware link (phase 3, item 5 of docs/static_analysis_plan.md) -- and the
+        # kinds it would catch are worth stopping for: a newlib stub that "will always fail", an
+        # RWX segment, a symbol carrying a .gnu.warning.
+        "-Wl,--fatal-warnings",
         # NOTE: --start-group -lc -lm -lstdc++ -lsupc++ --end-group is deliberately NOT here.
         #
         # cc_args on the toolchain are emitted BEFORE the object files. A library group in that
@@ -288,11 +294,23 @@ cc_args(
     ],
 )
 
+# The assembler's warnings, fatal on first-party assembly as the compiler's are on C: the startup
+# code and ThreadX's low-level init. None today. The ThreadX port's own .S files are vendored and
+# never see it.
+cc_args(
+    name = "first_party_asm_warnings",
+    actions = ["@rules_cc//cc/toolchains/actions:assembly_actions"],
+    args = ["-Wa,--fatal-warnings"],
+)
+
 # Declared in known_features on the toolchain below, which means OFF unless a target asks for
 # it with features = ["first_party_warnings"].
 cc_feature(
     name = "first_party_warnings_feature",
-    args = [":first_party_warnings"],
+    args = [
+        ":first_party_warnings",
+        ":first_party_asm_warnings",
+    ],
     feature_name = "first_party_warnings",
 )
 

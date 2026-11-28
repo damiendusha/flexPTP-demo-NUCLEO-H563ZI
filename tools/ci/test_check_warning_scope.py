@@ -34,13 +34,23 @@ class Holes(unittest.TestCase):
         self.assertIn("-Wextra", hole[1])
         self.assertNotIn("-Werror", hole[1], "the host is not asked for -Werror")
 
-    def test_vendored_and_assembly_are_not_checked(self):
+    def test_vendored_is_not_checked(self):
         self.assertEqual(cws.holes([
             action(ARM, "external/+vendored+netxduo/common/src/nx_ip.c", "-w"),
             action(ARM, "third_party/CMSIS/CMSIS_RTOS_V2/cmsis_os2_freertos.c", "-w"),
-            action(ARM, "projects/p/startup/startup.s"),
+            action(ARM, "external/+vendored+threadx/ports/cortex_m33/gnu/src/tx_thread_schedule.S", "-w"),
             action(ARM, next(iter(cws.IN_TREE_VENDORED)), "-w"),
         ]), [])
+
+    def test_first_party_assembly_needs_the_assembler_fatal_too(self):
+        """The startup code: the C flags for its #if lines, and the assembler's warnings fatal."""
+        self.assertEqual(cws.holes([action(ARM, "projects/p/startup/startup.s", *BOARD_OK, "-Wa,--fatal-warnings")]), [])
+        (hole,) = cws.holes([action(ARM, "projects/p/startup/startup.s", *BOARD_OK)])
+        self.assertIn("-Wa,--fatal-warnings", hole[1])
+        (hole,) = cws.holes([action(ARM, "projects/p/startup/tx_initialize_low_level.S")])
+        self.assertIn("-Werror", hole[1])
+        self.assertEqual(cws.holes([action(ARM, "projects/p/main.c", *BOARD_OK)]), [],
+                         "C does not need the assembler's flag")
 
     def test_a_first_party_file_with_a_vendored_looking_name_is_still_checked(self):
         """Only the exact in-tree paths are exempt, not anything under the same directory."""

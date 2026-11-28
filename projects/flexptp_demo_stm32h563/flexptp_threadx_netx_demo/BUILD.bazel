@@ -120,6 +120,7 @@ cc_library(
 cc_library(
     name = "startup",
     srcs = ["startup/tx_initialize_low_level.S"],
+    features = FIRST_PARTY,  # for -Wa,--fatal-warnings; the C warnings do not apply to assembly
     target_compatible_with = TARGET_ONLY,
     deps = [
         ":includes",

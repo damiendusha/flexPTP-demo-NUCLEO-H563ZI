@@ -7,6 +7,7 @@ Asks `bazel aquery` for every compile action of both firmwares (in dbg and opt) 
 host test, classifies each by where its source comes from, and checks its flags:
 
     on the board, first-party   -Wall -Wextra -Werror, and never -w
+                                and assembly -Wa,--fatal-warnings as well
     on the host, first-party    -Wall -Wextra, and never -w
     vendored                    anything: its warnings are not this project's to fix
 
@@ -18,8 +19,9 @@ host tests' fakes and shims were in the same position, inside libraries that put
 beside them. Both were found by looking, which is what this makes routine.
 
 Vendored means a source from another repository (external/), from third_party/, or one of the
-few in-tree files listed in IN_TREE_VENDORED with the reason it is treated that way. Assembly is
-not checked here: C warnings do not apply to it (docs/static_analysis_plan.md, phase 3, item 5).
+few in-tree files listed in IN_TREE_VENDORED with the reason it is treated that way. First-party
+assembly is preprocessed (-x assembler-with-cpp), so it takes the C flags for its #if lines, and
+the assembler's own warnings are what -Wa,--fatal-warnings makes fatal (phase 3, item 5).
 """
 import json
 import pathlib
@@ -43,6 +45,7 @@ IN_TREE_VENDORED = {
 ASSEMBLY = (".s", ".S")
 
 BOARD_REQUIRED = ("-Wall", "-Wextra", "-Werror")
+BOARD_ASSEMBLY_REQUIRED = BOARD_REQUIRED + ("-Wa,--fatal-warnings",)
 HOST_REQUIRED = ("-Wall", "-Wextra")
 
 
@@ -62,13 +65,17 @@ def holes(actions):
         if "-c" not in args:
             continue
         src = args[args.index("-c") + 1]
-        if is_vendored(src) or src.endswith(ASSEMBLY):
+        if is_vendored(src):
             continue
         where = "board" if is_board(args) else "host"
         if "-w" in args:
             found.append((src, f"{where}: -w silences every warning"))
             continue
-        missing = [f for f in (BOARD_REQUIRED if where == "board" else HOST_REQUIRED) if f not in args]
+        if where == "host":
+            required = HOST_REQUIRED
+        else:
+            required = BOARD_ASSEMBLY_REQUIRED if src.endswith(ASSEMBLY) else BOARD_REQUIRED
+        missing = [f for f in required if f not in args]
         if missing:
             found.append((src, f"{where}: no {' '.join(missing)}"))
     return found

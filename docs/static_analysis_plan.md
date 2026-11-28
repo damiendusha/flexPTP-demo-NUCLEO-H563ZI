@@ -368,6 +368,18 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
    links say (`--print-memory-usage` aside), and consider `-Wl,--fatal-warnings`; likewise the
    startup assembly.
 
+   *Done, 2026-11-28.* What they said: nothing. In every firmware link of this phase's 43 build
+   logs, `dbg`, `opt` and fastbuild, the linker printed its memory table and no warning, and the
+   assembler none either. So both are fatal now, at no cost: `-Wl,--fatal-warnings` on the
+   firmware link, and `-Wa,--fatal-warnings` on first-party assembly through `first_party_warnings`.
+   The two startup files, `startup_stm32h563zitx.s` and ThreadX's `tx_initialize_low_level.S`,
+   had not requested the first-party features at all; they do now, and since they are
+   preprocessed they take the C flags for their `#if` lines too, clean. The warning audit checks
+   first-party assembly instead of skipping it. Probes: a `.warning` directive in the startup
+   file, and a symbol with a `.gnu.warning` section referenced from another object, each fail
+   the build (the second builds without the flag, printing the warning, which is how every link
+   warning was treated before); removing the startup target's features turns the audit red, naming
+   the file. The ThreadX port's own `.S` files are vendored and see neither flag.
 6. **The optimisation level of `dbg` and fastbuild**, because it decides which of the above can
    fire at all in a debug build. *Decided 2026-11-28: both are `-Og` now.* Measured with `dbg`'s
    flags, both firmwares: text −29 % / −26 % (ThreadX 221 776 → 158 616 B, FreeRTOS

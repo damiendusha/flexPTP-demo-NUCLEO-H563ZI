@@ -401,6 +401,7 @@ cc_library(
 cc_library(
     name = "startup",
     srcs = ["startup/startup_stm32h563zitx.s"],
+    features = FIRST_PARTY,  # for -Wa,--fatal-warnings; the C warnings do not apply to assembly
     target_compatible_with = ["//toolchain:stm32h563"],
     deps = [":hal_conf"],
     alwayslink = True,
