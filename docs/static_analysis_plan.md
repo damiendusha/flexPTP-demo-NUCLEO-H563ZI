@@ -326,6 +326,37 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
    FreeRTOS and embfmt with `-Wall -Wextra`, without `-Werror`, and triage what appears. flexPTP
    first, since U9 is exactly this kind of finding and the upstream route exists. A report, not
    a gate: the warnings are not this project's to fix, but the defects behind them might be.
+
+   *Done, 2026-11-28:* `tools/ci/vendored_warnings.py`, kept for the next pin or compiler move
+   (its command rewriting is tested, `//tools/ci:vendored_warnings_test`). It re-runs every
+   vendored compile of both firmwares from `aquery` without `-w`, compiling to `/dev/null` so the
+   optimiser's warnings run too: 922 compiles, 31 distinct warnings in `opt`, the same in `dbg`.
+
+   - **NetX Duo, ThreadX, the HAL, lwIP and FreeRTOS: none.** Not one warning under `-Wall
+     -Wextra` in their 882 compiles. F63's `-Wstringop-overflow` in lwIP's DHCP does not appear at
+     today's pins.
+   - **flexPTP, 25.** Nineteen are `-Wformat`, now that `MSG()` is checked, and every one is a
+     `long` passed to an `int` conversion of the same 32 bits -- the type's name, not its width,
+     so nothing misprints; one more is a space flag on `%u`, which embfmt honours and C ignores.
+     Four `-Wmissing-braces` are style, an unused `mtx_print()` is a debugging aid, and the one
+     `-Wimplicit-fallthrough` (`slave.c:168`, idle into skew correction) is intended.
+   - **One real flexPTP defect**, which appeared under *our* name because it reaches `embfmt()`
+     through our `FLEXPTP_SNPRINTF` macro: `tsPrint()` (`timeutils.c`, behind `ptp time`) leaves
+     `month` unset when its year split, which tests `rem > T_SEC_PER_YEAR` where `>=` is meant,
+     leaves a day 366 or 367. Reproduced on the host: the first second of three years in four
+     prints the previous year, that day, and a month off the stack -- 2025-01-01 00:00:00 is
+     `367-01-2024 00:00:0`, 1971-01-01 is `366-04-1970`, and the 20-byte buffer cuts the seconds.
+     A candidate for U17; carrying it is a decision, below.
+   - **One defect of ours**, in the same blind spot: `flexptp_options.h`'s `PTP_SET_CLOCK` passed
+     the seconds through `labs()`, copied from flexPTP's example ports. `labs()` takes a 32-bit
+     `long`, so from 2038 the `(uint32_t)` seconds flexPTP passes would have been read as negative
+     and mirrored. Fixed. The structural point is the larger one: the options headers are
+     first-party code that only vendored compiles ever include, so no first-party gate sees
+     them -- this survey is the only thing that does.
+   - **embfmt, 2:** an unused variable, and a signed/unsigned loop bound that cannot be negative.
+     **ST's CMSIS-RTOS wrapper for ThreadX, 2:** thread and timer entries cast from
+     `void (*)(void *)` to `void (*)(ULONG)`, a call through an incompatible type -- undefined in C,
+     identical on this ABI, where both are one 32-bit register.
 4. **The host.** Restore `-Wextra` on first-party host code, as warnings. *Done, 2026-11-28:* a
    `--per_file_copt` in `.bazelrc` matched on first-party paths, with `-Wno-unused-parameter` as
    on the board; all 40 first-party host compiles took it and none warned. The audit now requires
@@ -336,6 +367,7 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
 5. **The linker and the assembler.** A link warning today is printed and ignored. Audit what the
    links say (`--print-memory-usage` aside), and consider `-Wl,--fatal-warnings`; likewise the
    startup assembly.
+
 6. **The optimisation level of `dbg` and fastbuild**, because it decides which of the above can
    fire at all in a debug build. *Decided 2026-11-28: both are `-Og` now.* Measured with `dbg`'s
    flags, both firmwares: text −29 % / −26 % (ThreadX 221 776 → 158 616 B, FreeRTOS

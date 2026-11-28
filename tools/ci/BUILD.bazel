@@ -61,3 +61,15 @@ sh_test(
         "test_check_warning_scope.py",
     ],
 )
+
+# vendored_warnings.py is a report run by hand, when a vendored pin or the compiler moves; what is
+# tested here is the one thing that would make it lie, the rewriting of each compile command.
+sh_test(
+    name = "vendored_warnings_test",
+    srcs = ["run_unittest.sh"],
+    args = ["test_vendored_warnings"],
+    data = [
+        "test_vendored_warnings.py",
+        "vendored_warnings.py",
+    ],
+)

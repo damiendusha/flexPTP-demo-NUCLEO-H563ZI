@@ -99,7 +99,12 @@ typedef struct ip4_addr {
 // PTP_UPDATE_CLOCK is deliberately not defined: the flexPTP core never references it. Coarse
 // correction goes through PTP_SET_CLOCK. The relative-update driver function it would have
 // called was removed as dead code with a wrong subtract path (F41).
-#define PTP_SET_CLOCK(s, ns) ETHHW_InitPTPTime(ETH, labs(s), abs(ns))
+/* As the MAC's 32-bit registers take them, without the labs()/abs() flexPTP's example ports
+ * wrap them in. The time being set is absolute, so never negative, and labs() takes a long,
+ * 32 bits here: flexPTP passes (uint32_t)ti.sec, which from 2038 labs() would have read as
+ * negative and mirrored. Found by phase 3's survey of the code under -w (this header is only
+ * ever compiled inside flexPTP's own sources): -Wabsolute-value, "has no effect". */
+#define PTP_SET_CLOCK(s, ns) ETHHW_InitPTPTime(ETH, (uint32_t)(s), (uint32_t)(ns))
 #define PTP_SET_ADDEND(addend) ETHHW_SetPTPAddend(ETH, addend)
 #define PTP_HW_GET_TIME(pt) ptphw_gettime(pt)
 

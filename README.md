@@ -106,11 +106,11 @@ verification, are in
 bazel test //...
 ```
 
-28 targets in one invocation: the Ethernet descriptor rings and the flexPTP network-stack
+29 targets in one invocation: the Ethernet descriptor rings and the flexPTP network-stack
 driver's logic units; the console FIFO, the CLI and the RTOS context rules against real ThreadX
 and FreeRTOS kernels; flexPTP's own engine, patched as the firmware fetches it, against the
 defects the patches fix; the C++ rules asserted against the linked images; and the HIL tools'
-own parsers and the compile-commands generator's path rewrite. It runs in seconds and gates every push in CI. Host and target are two platforms in
+own parsers, the compile-commands generator's path rewrite and the warning tools' logic. It runs in seconds and gates every push in CI. Host and target are two platforms in
 one graph, so there is no separate test root to configure.
 
 To run one binary, or the target-image checks alone:

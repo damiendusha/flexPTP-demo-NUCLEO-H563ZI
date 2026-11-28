@@ -51,7 +51,7 @@ their host tests) · [`docs/flexptp_upstream_review.md`](../../../../docs/flexpt
 | 7 | **HIL scenarios** — `tools/hil/scenario.py`, 20 long scenarios: fix regressions, floods, malformed PTP, stacks, health | the board, the host's ptp4l units | as 6, plus the installed bench | ~55 min per image | manual |
 | 8 | **SWD inspection** — `tools/hil/swd.py`: heap, stacks, faults, the console thread, flexPTP's queues | the board, halted for milliseconds | ST-Link | seconds | inside 7, and by hand |
 
-Layers 1–5 are one command, `bazel test //...` — 28 targets, host and target in one graph, so
+Layers 1–5 are one command, `bazel test //...` — 29 targets, host and target in one graph, so
 there is no separate test root to configure. Layers 6–8 need the board.
 
 **The split is not a maturity ladder.** The board layers are not slower versions of the host
@@ -394,15 +394,18 @@ compiler pinned by sha256, so a warning fails the build rather than a log scan (
 
 ### 5. Tool tests
 
-`tools/hil:scenarios_test` (10) pins the parsers that decide PASS or FAIL on the board — a
-`ptp info` reply cut off mid-line once read `00a0c9` as a clock identity — and the malformed-PTP
-packet builders. `tools/hil:swd_test` (15) drives the SWD readers over synthetic target memory laid
+`tools/hil:scenarios_test` (14) pins the parsers that decide PASS or FAIL on the board — a
+`ptp info` reply cut off mid-line once read `00a0c9` as a clock identity, and `cpp_ctor` once
+passed on the first word of `DID NOT RUN` — and the malformed-PTP packet builders. `tools/hil:swd_test` (15) drives the SWD readers over synthetic target memory laid
 out by hand, including every corruption actually found: a stack overflowed into its own heap header,
 a looping free list, a stacked PC of `0xfffffe00` with T clear, and flexPTP's queues as the stuck
 ThreadX board had them. `tools/hil:find_openocd_test` (10) pins that the harness uses `$OPENOCD` or Bazel's OpenOCD, built
 before it is used, and never a stale copy; and
 `tools/flash:openocd_capability_test` asserts the selected OpenOCD is ST's fork with the
 `stm32h5x` driver — a build that "succeeded" does not imply a usable flasher.
+`tools/ci:warning_scope_test` and `tools/ci:vendored_warnings_test` pin the two warning tools'
+own logic: which compiles must be under the warnings, and that a re-run vendored compile has
+really lost its `-w` — either one wrong would report clean code that is not.
 
 ### 6. HIL checks
 
