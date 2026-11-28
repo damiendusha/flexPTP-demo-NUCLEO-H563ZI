@@ -17,15 +17,6 @@ typedef struct {
     uint16_t pad0;
 } ETHHW_State;
 
-typedef struct {
-    uint16_t rxRingLen, txRingLen;  // RX and TX descriptor ring length
-    uint8_t *rxRingPtr, *txRingPtr; // pointer to RX and TX descriptor buffers
-    uint8_t *bufPtr;                // pointer to RX and TX buffer area
-    uint16_t blockSize;             // size of a single buffer
-    uint8_t mac[6];                 // MAC-address
-    ETHHW_State *statePtr;          // area where ETHHW state is stored, MUST immediately precede rxRingPtr!
-} ETHHW_InitOpts;
-
 /* volatile, because the Ethernet DMA writes these behind the compiler's back.
  *
  * Without it the ownership retry loop in ETHHW_Transmit() is loop-invariant: the body has no
@@ -62,6 +53,18 @@ typedef struct {
     ETHHW_Desc desc;   // descriptor
     ETHHW_DescExt ext; // extension
 } ETHHW_DescFull;
+
+/* The rings are typed, so the driver gets them back without a cast. They were uint8_t *, which
+ * every caller cast its descriptor array to and the driver cast back -- each cast a claim, under
+ * -Wcast-align=strict, that a byte pointer was descriptor-aligned. */
+typedef struct {
+    uint16_t rxRingLen, txRingLen;         // RX and TX descriptor ring length
+    ETHHW_DescFull *rxRingPtr, *txRingPtr; // RX and TX descriptor rings
+    uint8_t *bufPtr;                       // pointer to RX and TX buffer area
+    uint16_t blockSize;                    // size of a single buffer
+    uint8_t mac[6];                        // MAC-address
+    ETHHW_State *statePtr;                 // area where ETHHW state is stored, MUST immediately precede rxRingPtr!
+} ETHHW_InitOpts;
 
 typedef enum {
     ETHHW_EVT_RX_NOTFY,

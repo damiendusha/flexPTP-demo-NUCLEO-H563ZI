@@ -54,7 +54,7 @@ static void report_byte_pool(const char *label, TX_BYTE_POOL *pool) {
 }
 
 CMD_FUNCTION(os_info) {
-    MSG("OS: ThreadX\nKernel version: %u.%u.%u\n",
+    MSG("OS: ThreadX\nKernel version: %d.%d.%d\n",
         THREADX_MAJOR_VERSION, THREADX_MINOR_VERSION, THREADX_PATCH_VERSION);
 
     /* Two pools, not one heap. Thread stacks come from StackBytePool and every other object

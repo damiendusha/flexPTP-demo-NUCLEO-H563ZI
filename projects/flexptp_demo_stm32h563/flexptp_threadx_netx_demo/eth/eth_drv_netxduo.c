@@ -285,10 +285,10 @@ static void drv_initialize(NX_IP_DRIVER *request) {
 
         .rxRingLen = ETH_RX_DESC_CNT,
         .bufPtr = ETHBuffer,
-        .rxRingPtr = (uint8_t *)ETHStateAndDesc.DMARxDscrTab,
+        .rxRingPtr = ETHStateAndDesc.DMARxDscrTab,
 
         .txRingLen = ETH_TX_DESC_CNT,
-        .txRingPtr = (uint8_t *)ETHStateAndDesc.DMATxDscrTab,
+        .txRingPtr = ETHStateAndDesc.DMATxDscrTab,
         .blockSize = ETH_BUFFER_SIZE,
         .mac = {ETH_MAC_ADDR0, ETH_MAC_ADDR1, ETH_MAC_ADDR2,
                 ETH_MAC_ADDR3, ETH_MAC_ADDR4, ETH_MAC_ADDR5}};

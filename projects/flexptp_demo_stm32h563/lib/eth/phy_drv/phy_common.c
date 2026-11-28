@@ -71,7 +71,7 @@ static uint32_t __READ(uint16_t r, uint32_t *v) {
  * @param addr0 starting address
  * @return address of connected PHY or EPHY_MDIO_BAD_ADDR
  */
-static int phy_sweep_addresses(uint32_t addr0) {
+static uint32_t phy_sweep_addresses(uint32_t addr0) {
     for (uint32_t addr = addr0; addr <= EPHY_MDIO_MAX_ADDR; addr++) {
         uint32_t regVal = 0;
 

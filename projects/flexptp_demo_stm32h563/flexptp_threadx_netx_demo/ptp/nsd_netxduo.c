@@ -294,6 +294,12 @@ static NX_UDP_SOCKET *socket_of(PtpNsdSocket which) {
     return (which == PTP_NSD_SOCK_EVENT) ? &s_event_socket : &s_general_socket;
 }
 
+/* NetX Duo takes a socket's name as CHAR *, not const CHAR *, and keeps the pointer. So the
+   names live in writable storage of their own, rather than reaching it as a string literal
+   with its const cast away. */
+static CHAR s_event_name[] = "ptp event";
+static CHAR s_general_name[] = "ptp general";
+
 static bool nsd_socket_create(void *ctx, PtpNsdSocket which) {
     (void)ctx;
     NX_IP *ip = ethernet_ip();
@@ -304,8 +310,8 @@ static bool nsd_socket_create(void *ctx, PtpNsdSocket which) {
     /* NX_IP_NORMAL type-of-service and a 32-deep receive queue, matching the depth lwIP's UDP
        PCB effectively had. NX_FRAGMENT_OKAY is irrelevant here -- PTP messages are far below
        the MTU -- but NetX Duo requires the argument. */
-    const CHAR *name = (which == PTP_NSD_SOCK_EVENT) ? "ptp event" : "ptp general";
-    if (nx_udp_socket_create(ip, socket_of(which), (CHAR *)name, NX_IP_NORMAL,
+    CHAR *name = (which == PTP_NSD_SOCK_EVENT) ? s_event_name : s_general_name;
+    if (nx_udp_socket_create(ip, socket_of(which), name, NX_IP_NORMAL,
                              NX_FRAGMENT_OKAY, NX_IP_TIME_TO_LIVE, 32) != NX_SUCCESS) {
         MSG("PTP: could not create the %s socket\n", name);
         return false;

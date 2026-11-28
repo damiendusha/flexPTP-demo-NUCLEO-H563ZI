@@ -32,6 +32,8 @@ struct CliCommand {
 };
 
 #define CLI_MAX_CMD_CNT (64) // limit on number of separate commands
+// process_cli_line() keeps the matched command's index in an int8_t, -1 for none
+_Static_assert(CLI_MAX_CMD_CNT <= INT8_MAX, "a command index must fit an int8_t");
 static struct CliCommand spCliCmds[CLI_MAX_CMD_CNT];
 static uint8_t sCliCmdCnt;
 static bool sCmdsTidy = false;
@@ -262,7 +264,7 @@ void process_cli_line(char *pLine) {
                 } else {
                     matchCnt++;
                     if (matchCnt == spCliCmds[i].tokCnt) {
-                        n = i;
+                        n = (int8_t)i;
                         break;
                     }
                 }

@@ -309,16 +309,16 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
 
    | Flag | Ours, dbg / opt | Vendored | Where | Outcome |
    |---|---|---|---|---|
-   | `-Wdouble-promotion` `-Wshadow` `-Wformat=2` `-Wformat-overflow=2` `-Wformat-truncation=2` `-Wnull-dereference` `-Wduplicated-cond` `-Wlogical-op` `-Wvla` `-Walloca` `-Wpointer-arith` | 0 / 0 | 0 | | **adopted**, each probed: a snippet written to trigger it fails the build naming it. `-Wnull-dereference` fails only in `opt`; the path isolation it rides on does not run at `-Og` |
+   | `-Wdouble-promotion` `-Wshadow` `-Wformat=2` `-Wformat-overflow=2` `-Wformat-truncation=2` `-Wnull-dereference` `-Wduplicated-cond` `-Wlogical-op` `-Wvla` `-Walloca` `-Wpointer-arith` | 0 / 0 | 0 | | **adopted**, each probed: a snippet written to trigger it fails the build naming it -- as do the seven adopted below, in `dbg` and `opt`. `-Wnull-dereference` fails only in `opt`; the path isolation it rides on does not run at `-Og` |
    | `-Wstrict-prototypes` `-Wold-style-definition` | 0 / 0 | 0 | | **not adopted**: C compiles as GCC 15's default `gnu23`, where `int f()` is already a prototype (`f(1)` is an error) and an old-style definition already warns. Nothing pins `-std=` for C; a compiler bump that changed the default would want to |
-   | `-Wformat-signedness` | 1 / 1 (3 conversions) | 0 | ThreadX `cmds.c:57`: kernel version macros, `int`, to `%u` | next |
-   | `-Wundef` | 1 / 1 | 2 | lwIP port `sys_arch.h:55` (`LWIP_COMPAT_MUTEX`); the HAL's hash header (`USE_HAL_HASH_SUSPEND_RESUME`), which our `hal_conf.h` does not define | next |
-   | `-Wcast-align=strict` | 2 / 2 | 0 | `mac_drv.c` | next |
-   | `-Wduplicated-branches` | 2 / 0 | 0 | `eth_drv_lwip.c`, `dbg` only | next |
-   | `-Wsign-conversion` | 4 / 4 | 0 | `phy_common.c` 2, `cli.c`, the port | next |
-   | `-Wfloat-conversion` | 2 / 2 | 0 | the port, `ptp_port_stm32h563.c` | next |
-   | `-Wswitch-enum` | 2 / 2 | 0 | FreeRTOS `main.c` | next |
-   | `-Wcast-qual` | 1 / 1 | 0 | `nsd_netxduo.c` | next |
+   | `-Wformat-signedness` | 1 / 1 (3 conversions) | 0 | ThreadX `cmds.c:57`: kernel version macros, `int`, to `%u` | **adopted**, `%d`. Its diagnostic is filed under `-Wformat=`, not its own name |
+   | `-Wundef` | 1 / 1 | 2 | lwIP port `sys_arch.h:55` (`LWIP_COMPAT_MUTEX`); the HAL's hash header (`USE_HAL_HASH_SUSPEND_RESUME`), which our `hal_conf.h` does not define | **adopted**: both defined to 0 in our configuration headers -- lwIP's own default, which the contrib port tests before `sys.h` supplies it, and ST's off |
+   | `-Wcast-align=strict` | 2 / 2 | 0 | `mac_drv.c` | **adopted**: the init struct's rings are `ETHHW_DescFull *`, not `uint8_t *` that both callers cast to and the driver cast back |
+   | `-Wduplicated-branches` | 2 / 0 | 0 | `eth_drv_lwip.c`, `dbg` only | **adopted**: lwIP's template MIB2 counting, whose arms are both empty with MIB2 off, is under `#if MIB2_STATS` as lwIP's own drivers have it |
+   | `-Wsign-conversion` | 4 / 4 | 0 | `phy_common.c` 2, `cli.c`, the port | **adopted**: the PHY sweep returns the `uint32_t` it stores; the CLI's `int8_t` index is cast, behind a `_Static_assert` that 64 commands fit |
+   | `-Wfloat-conversion` | 2 / 2 | 0 | the port, `ptp_port_stm32h563.c` | **adopted**, and the one with a cost behind it: `ptp pps` computed the nearest power of two with `round()` and `exp2()` on doubles, which on a single-precision FPU are library calls -- 4.5 KB of each image's text. Now `roundf(log2f())`, clamped as a float, and a shift. `ptp pps` reports what it did before for every input tried on the board |
+   | `-Wswitch-enum` | 2 / 2 | 0 | both `main.c` | **rejected**: it asks a switch with a `default` to list every enumerator anyway, and both hits are the PTP event callback, which handles one of flexPTP's 23 user events (`PTP_UEV_INIT_DONE`) on purpose. `-Wall`'s `-Wswitch` already catches a switch with no `default` that misses one |
+   | `-Wcast-qual` | 1 / 1 | 0 | `nsd_netxduo.c` | **adopted**: NetX Duo keeps a socket's name as `CHAR *`, so the names are writable statics rather than literals with `const` cast away |
    | `-Wconversion` | 24 / 24 | 0 | `mac_drv.c` 9, `cli.c` 8, `phy_common.c` 3, … | to decide |
    | `-Wmissing-prototypes` | 69 / 69 | 0 | both `main.c` 18, `syscall.c` 18, `cmds.c` 10, … | to decide |
    | `-Wredundant-decls` | 2 / 2 | 140 | `sysmem.c`; NetX Duo's `nx_ip.h`, `nx_udp.h`, `nx_ipv4.h`, ThreadX's `tx_port.h` | **rejected**: the vendored headers reach us through `-I`, not `-isystem`, so they would fail first-party compiles |

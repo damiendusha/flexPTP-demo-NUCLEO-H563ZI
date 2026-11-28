@@ -282,6 +282,9 @@ in voltage and temperature.*/
 #define  USE_HAL_GFXTIM_REGISTER_CALLBACKS    0U    /* GFXTIM register callback disabled    */
 #define  USE_HAL_NOR_REGISTER_CALLBACKS       0U    /* NOR register callback disabled       */
 #define  USE_HAL_HASH_REGISTER_CALLBACKS      0U    /* HASH register callback disabled      */
+/* Not in ST's list above, but stm32h5xx_hal_hash.h tests it with #if: left undefined it was a
+ * silent 0, and the one -Wundef hit in a vendored header our compiles include. */
+#define  USE_HAL_HASH_SUSPEND_RESUME          0U    /* HASH suspend/resume disabled         */
 #define  USE_HAL_HCD_REGISTER_CALLBACKS       0U    /* HCD register callback disabled       */
 #define  USE_HAL_I2C_REGISTER_CALLBACKS       0U    /* I2C register callback disabled       */
 #define  USE_HAL_I2S_REGISTER_CALLBACKS       0U    /* I2S register callback disabled       */

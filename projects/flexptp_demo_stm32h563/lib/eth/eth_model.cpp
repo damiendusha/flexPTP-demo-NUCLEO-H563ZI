@@ -70,9 +70,9 @@ EthModel::EthModel(std::uint16_t rx_len, std::uint16_t tx_len)
     ETHHW_InitOpts opts{};
     opts.statePtr = state_;
     opts.rxRingLen = rx_len_;
-    opts.rxRingPtr = reinterpret_cast<std::uint8_t *>(rx_ring_);
+    opts.rxRingPtr = rx_ring_;
     opts.txRingLen = tx_len_;
-    opts.txRingPtr = reinterpret_cast<std::uint8_t *>(tx_ring_);
+    opts.txRingPtr = tx_ring_;
     opts.bufPtr = buffers_;
     opts.blockSize = kBufSize;
     const std::uint8_t mac[6] = {0x56, 0x00, 0x1e, 0xff, 0xfe, 0x00};

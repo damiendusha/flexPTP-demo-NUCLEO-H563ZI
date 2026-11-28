@@ -189,6 +189,12 @@ extern int8_t hook_unknown_ethertype(struct pbuf *pbuf, struct netif *netif);
 /* ---------- Statistics options ---------- */
 #define LWIP_STATS 0
 
+/* lwIP's own default, stated here because lwip_port/arch/sys_arch.h tests it with #if before
+ * lwip/sys.h has supplied that default: sys.h includes the port header first. Under -Wundef
+ * that is a warning in every first-party file that includes lwIP. 0: the port has real
+ * mutexes, which LWIP_TCPIP_CORE_LOCKING needs to avoid priority inversion. */
+#define LWIP_COMPAT_MUTEX 0
+
 /* ---------- link callback options ---------- */
 /* LWIP_NETIF_LINK_CALLBACK==1: Support a callback function from an interface
  * whenever the link changes (i.e., link down)

@@ -247,6 +247,16 @@ cc_args(
 #   -Wvla, -Walloca         no stack allocation of a size decided at run time, on 2 KiB stacks
 #   -Wpointer-arith         arithmetic on void * or a function pointer
 #
+# And seven that each had a few sites, all fixed rather than suppressed:
+#
+#   -Wformat-signedness     an int to %u: MSG()'s arguments, to the sign
+#   -Wundef                 an #if on a misspelt or missing macro is a silent 0
+#   -Wcast-align=strict     a byte pointer cast to something stricter: the class of F62
+#   -Wduplicated-branches   an if whose arms are the same, often an edit that went to both
+#   -Wsign-conversion       a signed value made unsigned, or back, without a cast saying so
+#   -Wfloat-conversion      a double or float losing precision on its way into an int or float
+#   -Wcast-qual             a cast that drops const or volatile, which the DMA code relies on
+#
 # Not -Wstrict-prototypes or -Wold-style-definition: C compiles as GCC 15's default gnu23, where
 # `int f()` is already a prototype and an old-style definition already warns.
 cc_args(
@@ -267,6 +277,13 @@ cc_args(
         "-Wvla",
         "-Walloca",
         "-Wpointer-arith",
+        "-Wformat-signedness",
+        "-Wundef",
+        "-Wcast-align=strict",
+        "-Wduplicated-branches",
+        "-Wsign-conversion",
+        "-Wfloat-conversion",
+        "-Wcast-qual",
         "-Werror",
     ],
 )

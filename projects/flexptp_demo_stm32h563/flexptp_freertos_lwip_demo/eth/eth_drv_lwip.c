@@ -166,10 +166,10 @@ static void low_level_init(struct netif *netif) {
 
         .rxRingLen = ETH_RX_DESC_CNT,
         .bufPtr = ETHBuffer,
-        .rxRingPtr = (uint8_t *)ETHStateAndDesc.DMARxDscrTab,
+        .rxRingPtr = ETHStateAndDesc.DMARxDscrTab,
 
         .txRingLen = ETH_TX_DESC_CNT,
-        .txRingPtr = (uint8_t *)ETHStateAndDesc.DMATxDscrTab,
+        .txRingPtr = ETHStateAndDesc.DMATxDscrTab,
         .blockSize = ETH_BUFFER_SIZE,
         .mac = {ETH_MAC_ADDR0, ETH_MAC_ADDR1, ETH_MAC_ADDR2, ETH_MAC_ADDR3, ETH_MAC_ADDR4, ETH_MAC_ADDR5}};
 
@@ -413,6 +413,9 @@ static err_t low_level_output(struct netif *netif, struct pbuf *p) {
         return ERR_IF;
     }
 
+    /* Under #if, as lwIP's own drivers do: with MIB2 statistics off both arms are empty, and
+     * -Wduplicated-branches reports the if as having identical branches. */
+#if MIB2_STATS
     MIB2_STATS_NETIF_ADD(netif, ifoutoctets, p->tot_len);
     if (((u8_t *)p->payload)[0] & 1) {
         /* broadcast or multicast packet*/
@@ -421,6 +424,7 @@ static err_t low_level_output(struct netif *netif, struct pbuf *p) {
         /* unicast packet */
         MIB2_STATS_NETIF_INC(netif, ifoutucastpkts);
     }
+#endif /* MIB2_STATS */
     /* increase ifoutdiscards or ifouterrors on error */
 
 #if ETH_PAD_SIZE
@@ -478,7 +482,8 @@ static void rx_thread(void *arg) {
 
             /* if0, not netif: there is no "netif" in this scope. These compile today only
              * because MIB2 statistics are disabled, so the macros expand to nothing --
-             * enabling them broke the build. */
+             * enabling them broke the build. Under #if for the reason given in low_level_output. */
+#if MIB2_STATS
             MIB2_STATS_NETIF_ADD(if0, ifinoctets, p->tot_len);
             if (((u8_t *)p->payload)[0] & 1) {
                 /* broadcast or multicast packet*/
@@ -487,6 +492,7 @@ static void rx_thread(void *arg) {
                 /* unicast packet*/
                 MIB2_STATS_NETIF_INC(if0, ifinucastpkts);
             }
+#endif /* MIB2_STATS */
         } else {
             LINK_STATS_INC(link.memerr);
             LINK_STATS_INC(link.drop);

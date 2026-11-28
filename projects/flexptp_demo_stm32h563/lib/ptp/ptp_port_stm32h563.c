@@ -16,26 +16,20 @@ static unsigned sFreq = 1;
 
 void ptphw_set_pps_freq(double freq) {
     #ifdef PPS_SIMPLE
-        int fc_exp;
-
         if (freq > 0) {
-            fc_exp = round(log2f(freq)) + 1;
+            /* The nearest power of two, 2^n Hz, whose PPSCTRL code is n + 1. In float and
+             * integers: this FPU is single-precision, and round() and exp2() were double library
+             * calls for a rounding and a shift. Clamped while still a float, so no input reaches
+             * an int out of range -- "ptp pps 1e40" is +inf by here. */
+            const float maxExp = ETHHW_PTP_PPS_16384Hz - ETHHW_PTP_PPS_1Hz;
+            float n = roundf(log2f((float)freq));
+            n = (n < 0.0f) ? 0.0f : (n > maxExp) ? maxExp : n;
 
-            // lower limit
-            if (fc_exp < ETHHW_PTP_PPS_1Hz) {
-                fc_exp = ETHHW_PTP_PPS_1Hz;
-            }
-
-            // upper limit
-            if (fc_exp > ETHHW_PTP_PPS_16384Hz) {
-                fc_exp = ETHHW_PTP_PPS_16384Hz;
-            }
-
-            sFreq = exp2(fc_exp - 1);
+            sFreq = 1u << (unsigned)n;
 
             // Writing the frequency also clears PPSEN0, so this returns the pin to
             // fixed-frequency mode after a ptphw_set_pps_freq(0).
-            ETHHW_SetPTPPPSFreq(ETH, fc_exp);
+            ETHHW_SetPTPPPSFreq(ETH, ETHHW_PTP_PPS_1Hz + (uint32_t)n);
         } else {
             /* Zero means OFF, and writing PPSCTRL = 0 does not do that.
              *
