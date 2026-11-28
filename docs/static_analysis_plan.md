@@ -341,12 +341,13 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
      Four `-Wmissing-braces` are style, an unused `mtx_print()` is a debugging aid, and the one
      `-Wimplicit-fallthrough` (`slave.c:168`, idle into skew correction) is intended.
    - **One real flexPTP defect**, which appeared under *our* name because it reaches `embfmt()`
-     through our `FLEXPTP_SNPRINTF` macro: `tsPrint()` (`timeutils.c`, behind `ptp time`) leaves
+     through our `FLEXPTP_SNPRINTF` macro: `tsPrint()` (`timeutils.c`, behind the `time` command) leaves
      `month` unset when its year split, which tests `rem > T_SEC_PER_YEAR` where `>=` is meant,
      leaves a day 366 or 367. Reproduced on the host: the first second of three years in four
      prints the previous year, that day, and a month off the stack -- 2025-01-01 00:00:00 is
      `367-01-2024 00:00:0`, 1971-01-01 is `366-04-1970`, and the 20-byte buffer cuts the seconds.
-     A candidate for U17; carrying it is a decision, below.
+     Carried as U17, decided 2026-11-29: `patches/flexptp/0017`, host test `date_print_test`,
+     and an upstream branch drafted and not filed.
    - **One defect of ours**, in the same blind spot: `flexptp_options.h`'s `PTP_SET_CLOCK` passed
      the seconds through `labs()`, copied from flexPTP's example ports. `labs()` takes a 32-bit
      `long`, so from 2038 the `(uint32_t)` seconds flexPTP passes would have been read as negative

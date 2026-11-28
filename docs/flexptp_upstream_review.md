@@ -1,13 +1,13 @@
 # flexPTP upstream review — `RC1.0-11` to `RC1.0-26`
 
-> **Status, 2026-11-28.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Sixteen findings,
-> U1–U16: five merged upstream (U2–U5, U7); nine are filed (#20, #26, #34–#40) and U15 and U16 are
-> drafted, not yet filed; all eleven are carried as [`//patches/flexptp`](../patches/flexptp/README.md) until
+> **Status, 2026-11-29.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Seventeen findings,
+> U1–U17: five merged upstream (U2–U5, U7); nine are filed (#20, #26, #34–#40) and U15–U17 are
+> drafted, not yet filed; all twelve are carried as [`//patches/flexptp`](../patches/flexptp/README.md) until
 > they merge. The current
 > table is [`tools/upstream/README.md`](../tools/upstream/README.md). This document is the record
 > of how each was found and verified, in dated sections: §1–§5 the review of `RC1.0-17`
 > (September), §6 the move to `RC1.0-26`, §7 three more fixes and the final campaign, §8 U11–U14
-> and the release/debug verification, §9 U15 and U16.
+> and the release/debug verification, §9 U15 and U16, §10 U17.
 
 **§1–§5: the review of `RC1.0-17`.** Reviewed at pin `494e644a3218c5867ee7397c1e9c019667b664b1` (`RC1.0-17`, 2026-09-07), against the
 previous pin `76aaf67` (`RC1.0-11`). Six commits, 23 files, +600/−237.
@@ -853,3 +853,30 @@ with its new one (26 commands after each of three restarts). Misleading rather t
 Defining `CLI_REMOVE_CMD` would make them disappear while flexPTP is stopped, and U16 is what makes
 that safe; it is not done, because it changes what the console offers.
 
+## 10. Update — U17, found by compiling flexPTP without its `-w` (2026-11-29)
+
+Phase 3 of [static_analysis_plan.md](static_analysis_plan.md) compiled every vendored source once
+without `-w` (`tools/ci/vendored_warnings.py`). flexPTP's 25 warnings were mostly the type names of
+same-width arguments; one was a defect. `-Wmaybe-uninitialized` on `month` in `tsPrint()` -- reported
+against this project's `flexptp_options.h`, because the call reaches `embfmt()` through the
+`FLEXPTP_SNPRINTF` macro defined there.
+
+`tsPrint()`, which the `time` command calls, splits the seconds since 1970 into four-year blocks and then
+into years, and moved to the next year only when the remainder was *more* than a year's worth. At
+the first second of a year the remainder is exactly that, so it stayed in the year before, as day
+366, or 367 after a leap year. No month holds that day, the loop that finds the month never assigns
+it, and the uninitialised `month` was printed. Three years in every four, the first second of the
+year printed as the previous year, an impossible day and a month off the stack: 2025-01-01
+00:00:00 as `367-01-2024 00:00:0` in one build and `367-481891040-2024 ` in another.
+
+The fix (`0017`, branch `fix/u17-tsprint-year-boundary`) makes the three comparisons `>=` and starts
+`month` at 0. Host test `date_print_test`: seventeen dates against `date -u` -- the first second of
+each year in a four-year block and of 2025 to 2028, the last second of a year, a leap day, two
+ordinary dates -- with a canary past the 20 bytes `tsPrint()` is given. Six fail without the fix.
+The board cannot be put at a year boundary, since its time is the master's; on it, `time` was checked, on
+both firmwares, to agree with `time ns` converted by `date -u`. The pull request is drafted and not yet
+filed: `tools/upstream/file_flexptp_prs.sh --dry-run --only u17` shows it.
+
+The same survey found the same family in this project's own port: `PTP_SET_CLOCK` passed the seconds
+through `labs()`, as flexPTP's example ports do, which from 2038 would read the `(uint32_t)` seconds as
+negative. That one is ours and is fixed here; the example ports carry it still.

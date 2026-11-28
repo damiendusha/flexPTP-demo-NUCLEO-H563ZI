@@ -84,6 +84,17 @@ cc_test(
     ],
 )
 
+# tsPrint() at the year boundaries: the first second of most years printed the previous year,
+# an impossible day and an uninitialised month (U17).
+cc_test(
+    name = "date_print_test",
+    srcs = ["date_print_test.cpp"],
+    deps = [
+        ":flexptp_osless",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # ---- OS-less, with flexPTP's CLI hooks over a command table like the firmware's (U16) ----------
 
 cc_library(

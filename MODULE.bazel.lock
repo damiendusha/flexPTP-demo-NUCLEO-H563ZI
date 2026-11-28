@@ -247,7 +247,7 @@
     },
     "//bazel:repositories.bzl%vendored": {
       "general": {
-        "bzlTransitiveDigest": "8RxcsgE3FLtfM0pEUQhnCoI03Rtgeo0en3+8OgTv2Sg=",
+        "bzlTransitiveDigest": "m/jHppvvGJjz9r6KNdggTo48N8hIMqpblTo9E+lSWEM=",
         "usagesDigest": "TXFRr/ekOJ4WkENAUY1PQ7JCVxHUmRqoFm+HcCVY/SY=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
@@ -304,7 +304,8 @@
                 "@@//patches/flexptp:0013-u13-slave-parent-only.patch",
                 "@@//patches/flexptp:0014-u14-notification-fifo-length.patch",
                 "@@//patches/flexptp:0015-u15-timestamp-unsigned-shifts.patch",
-                "@@//patches/flexptp:0016-u16-cli-remove-handles.patch"
+                "@@//patches/flexptp:0016-u16-cli-remove-handles.patch",
+                "@@//patches/flexptp:0017-u17-tsprint-year-boundary.patch"
               ],
               "remote": "https://github.com/epagris/flexPTP.git"
             }

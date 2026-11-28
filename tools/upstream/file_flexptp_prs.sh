@@ -44,10 +44,10 @@ die() { echo "error: $*" >&2; exit 1; }
 # read the two that break synchronisation outright -- any foreign Sync, or one malformed
 # datagram, stops it; u14 next, which stops it for good after a burst. All are filed -- u13, u12
 # and u11 as #37-#39, u14 as #40, u9, u10 and u8 as #34-#36, u1 and u6 from the first batch as
-# #20 and #26 -- and listed so a re-run reports them as such. u16 and u15 are not filed yet. u16
-# leaves stale CLI commands and removes other modules' when flexPTP stops; u15 is undefined
+# #20 and #26 -- and listed so a re-run reports them as such. u16, u15 and u17 are not filed yet.
+# u16 leaves stale CLI commands and removes other modules' when flexPTP stops; u15 is undefined
 # behaviour that UBSan found and no board has shown, so it comes after every fix with a measured
-# symptom. u6 is a comment and goes last on purpose. U2-U5 and U7 are merged and their branches
+# symptom; u17 is one wrong line from `time` for one second of a year. u6 is a comment and goes last on purpose. U2-U5 and U7 are merged and their branches
 # deleted.
 #
 #   tag | branch | one-line PR title
@@ -62,6 +62,7 @@ FIXES=(
   "u1|fix/u1-gm-clock-identity-byte-order|Announce: stop byte-swapping the grandmaster clock identity on receive"
   "u16|fix/u16-cli-remove-handles|CLI: remove commands by their handles, last registered first"
   "u15|fix/u15-timestamp-unsigned-shifts|Timestamps: shift and byte-swap in unsigned types"
+  "u17|fix/u17-tsprint-year-boundary|tsPrint: the first second of a year is that year's, not day 366 of the last"
   "u6|fix/u6-pdelay-pcb-comment|lwIP NSD: say that the PDelay pcbs are receive-only"
 )
 

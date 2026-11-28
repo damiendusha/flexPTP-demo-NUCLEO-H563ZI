@@ -1,0 +1,76 @@
+From 3c0a7ed83951be000ef588de1642295423648a26 Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Sun, 29 Nov 2026 08:31:14 +1000
+Subject: [PATCH] tsPrint: the first second of a year is that year's, not day
+ 366 of the last
+
+tsPrint() splits the seconds since 1970 into four-year blocks (common,
+common, leap, common) and then into years. It moved on to the next year
+only when the remainder was MORE than a year's worth of seconds:
+
+    if (rem > T_SEC_PER_YEAR) { year++; rem -= T_SEC_PER_YEAR; }
+
+At the first second of a year the remainder is exactly a year's worth, so
+it stayed in the year before, as day 366 -- day 367 after a leap year. No
+month holds that day, so the loop that looks the month up never assigned
+`month`, and tsPrint() printed whatever was in it. Three years in every
+four, the first second of the year came out as the previous year, an
+impossible day and a month off the stack: 2025-01-01 00:00:00 printed
+"367-01-2024 00:00:0" in one build and "367-481891040-2024 " in another,
+the three-digit day, or the stray month, pushing the rest out of the 20
+bytes tsPrint() is allowed.
+
+All three comparisons are now >=. With them, every day of a year falls
+in some month. `month` also starts at 0, so if a gap ever reopened it
+would print as 00 rather than stack contents; that also quiets the
+-Wmaybe-uninitialized GCC reports here at -O2, which is how this was
+found.
+
+Measured on the host against `date -u`, at the first second of every year
+in a four-year block and of 2025 to 2028, at the last second of a year,
+around a leap day, and on two ordinary dates: without this, 6 of the 17
+print wrongly -- the first seconds of 1971, 1972, 1973, 2025, 2027 and
+2028 -- and with it all 17 are right.
+
+The function is reached from the `time` command, so the effect is one wrong line
+on the console, for one second, three times in four years.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/flexptp/timeutils.c | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/src/flexptp/timeutils.c b/src/flexptp/timeutils.c
+index ccc2d18..f86f867 100644
+--- a/src/flexptp/timeutils.c
++++ b/src/flexptp/timeutils.c
+@@ -79,24 +79,25 @@ bool nonZeroI(const TimestampI *a) {
+ static unsigned FIRST_DAY_OF_MONTH[] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365 };
+ 
+ void tsPrint(char * str, const TimestampI * ts) {
+-	unsigned fouryear, year, month, day, hour, minute, sec, rem;
++	unsigned fouryear, year, month = 0, day, hour, minute, sec, rem;
+ 
+ 	fouryear = ts->sec / T_SEC_PER_FOURYEAR; // determine elapsed four year blocks from 1970 (YYLY)
+ 	rem = ts->sec - fouryear * T_SEC_PER_FOURYEAR; // compute remaining seconds
+ 	year = fouryear * 4; // calculate years fouryear-block part
+ 
+ 	// split up four-year blocks into distinct years
+-	if (rem > T_SEC_PER_YEAR) {
++	// >=, not >: a remainder of exactly one year is the first second of the next one
++	if (rem >= T_SEC_PER_YEAR) {
+ 		year++;
+ 		rem -= T_SEC_PER_YEAR;
+ 	}
+ 
+-	if (rem > T_SEC_PER_YEAR) {
++	if (rem >= T_SEC_PER_YEAR) {
+ 		year++;
+ 		rem -= T_SEC_PER_YEAR;
+ 	}
+ 
+-	if (rem > T_SEC_PER_LEAPYEAR) {
++	if (rem >= T_SEC_PER_LEAPYEAR) {
+ 		year++;
+ 		rem -= T_SEC_PER_LEAPYEAR;
+ 	}
