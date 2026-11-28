@@ -1,7 +1,7 @@
 # Static analysis and sanitizers — a coverage plan
 
-**Status: decided 2026-11-28. Phase 1 done and merged; phase 2 done the same day, awaiting
-review before it merges. Phases 3–9 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
+**Status: decided 2026-11-28. Phases 1 and 2 done and merged; phase 3 done 2026-11-29, awaiting
+review before it merges. Phases 4–9 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
 not committed. The maintainer's decisions are in [§5](#5-decisions-taken) and are folded into the
 phases.
 
@@ -393,6 +393,18 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
 **Acceptance.** The audit runs in CI and goes red on the probe; every adopted flag is clean on
 both firmwares in both configurations and has a probe of its own; the vendored survey is
 triaged, with anything real taken upstream by the U-process.
+
+*Met, 2026-11-29.* The audit is in the Tests job and goes red on each of its probes. Nineteen flags
+are adopted beyond `-Wall -Wextra`, plus `-Wa,--fatal-warnings` and `-Wl,--fatal-warnings`, each
+clean on both firmwares in `dbg` and `opt` and each with a probe that fails the build; five are not
+adopted, each with its numbers and reason. The survey is triaged, and its one upstream defect is
+carried as U17 with its pull request drafted. What the phase found, beyond the flags themselves:
+`MSG()` was never format-checked, because embfmt read `%l` as 64 bits (now `patches/embfmt/0002`);
+`ptp pps` pulled 4.5 KB of double-precision libm into each image; the CLI's `hist` padding wrapped
+with no commands; HIL `cpp_ctor` passed on `DID NOT RUN`; `PTP_SET_CLOCK` would have mirrored the
+time from 2038; two dead functions; three hand-written `extern`s; and newlib's hooks defined against
+signatures that had drifted. Every change to firmware code was re-verified with S8 on both release
+images.
 
 ### Phase 4 — clang-tidy, as a Bazel aspect
 
