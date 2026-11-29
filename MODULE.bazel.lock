@@ -306,7 +306,7 @@
   "moduleExtensions": {
     "//bazel:openocd.bzl%openocd": {
       "general": {
-        "bzlTransitiveDigest": "bNssijWUPBgWGEUHCBOXvML8BiwLmrBQIVvIm0a+C8w=",
+        "bzlTransitiveDigest": "GhUmmVkYu83MW0Umtg9KsSkMsFKss28WerupYIF9YIU=",
         "usagesDigest": "s5mSdbUOtz9Jy8XoDMeeOvx01EcejOyxfjnXaV8Q00k=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
@@ -321,7 +321,10 @@
             "attributes": {
               "build_file_content": "\nload(\"@rules_foreign_cc//foreign_cc:defs.bzl\", \"configure_make\")\n\nfilegroup(\n    name = \"all_srcs\",\n    srcs = glob([\"**\"], allow_empty = True),\n    visibility = [\"//visibility:public\"],\n)\n\nconfigure_make(\n    name = \"openocd_build\",\n    autogen = True,\n    autogen_command = \"./bootstrap\",\n    autogen_options = [\"nosubmodule\"],\n    configure_in_place = True,\n    configure_options = [\n        \"--enable-stlink\",\n        \"--disable-werror\",\n        # Everything this board needs is ST-Link over libusb. The adapters below want libftdi\n        # and hidapi, which are frequently absent, and letting configure decide silently\n        # produces a differently-capable binary depending on the host -- which is exactly what\n        # //tools/flash:openocd_capability_test exists to catch. Disabling them explicitly makes\n        # the result the same everywhere instead.\n        \"--disable-ftdi\",\n        \"--disable-cmsis-dap\",\n        \"--disable-jlink\",\n    ],\n    lib_source = \":all_srcs\",\n    out_binaries = [\"openocd\"],\n    out_data_dirs = [\"share\"],\n    targets = [\n        \"\",\n        \"install\",\n    ],\n    visibility = [\"//visibility:public\"],\n)\n\n# configure_make produces bin/, include/ and share/; this picks out the binary alone, which is\n# what a $(location) in a test or a flash rule needs.\nfilegroup(\n    name = \"openocd\",\n    srcs = [\":openocd_build\"],\n    output_group = \"openocd\",\n    visibility = [\"//visibility:public\"],\n)\n\n# The scripts tree (board/*.cfg and friends), installed under share/openocd/scripts.\nfilegroup(\n    name = \"scripts\",\n    srcs = [\":openocd_build\"],\n    output_group = \"gen_dir\",\n    visibility = [\"//visibility:public\"],\n)\n",
               "commit": "49ef1d0107909045e31a728406fcfaeb6f1d5946",
-              "init_submodules": true,
+              "patch_cmds": [
+                "git submodule update --init --checkout --force jimtcl src/jtag/drivers/libjaylink",
+                "test -f jimtcl/configure && test -f src/jtag/drivers/libjaylink/configure.ac || { echo 'jimtcl or libjaylink did not check out' >&2; exit 1; }"
+              ],
               "remote": "https://github.com/STMicroelectronics/OpenOCD.git"
             }
           }

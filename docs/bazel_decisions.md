@@ -621,6 +621,14 @@ passing `autogen_options = ["nosubmodule"]` and setting `init_submodules = True`
 repository rule, so the submodules arrive declaratively during the fetch, cached and
 content-addressed. That is the right structure and it transfers unchanged.
 
+*Amended 2026-11-29:* the structure stays, but `init_submodules` does not. It checks out all three
+submodules, `tools/git2cl` among them, from `git.savannah.nongnu.org`, which only `make dist`
+uses. And Bazel 9.2's `git_repository` ignores a failed `git submodule update`. On CI one fresh
+fetch in six, in a run of six made to catch it, took 4 min 45 s and came back with no `git2cl` and
+only `.git` files in `jimtcl/` and `libjaylink/`: the update had failed at `git2cl`, the first of
+the three. Bazel cached that as the repository, and configure failed with "jimtcl not found". `patch_cmds` now checks out `jimtcl` and `libjaylink`, the two the build reads, and
+fails the fetch if either is missing.
+
 #### The costs, stated honestly
 
 1. **It is not truly hermetic.** OpenOCD links host libusb and needs host autotools. imu's

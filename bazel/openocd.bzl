@@ -118,9 +118,9 @@ _openocd_repository = repository_rule(
 # a COMMIT rather than imu's `branch = "openocd-cubeide-r7"`, because a branch moves and a pin
 # should not.
 #
-# init_submodules + "nosubmodule" is the important pair: ./bootstrap normally git-clones jimtcl
-# and libjaylink, which would be a network fetch inside a build action. Fetching them
-# declaratively during the repository fetch keeps that cached and content-addressed.
+# The jimtcl checkout below + "nosubmodule" is the important pair: ./bootstrap normally
+# git-clones jimtcl and libjaylink, which would be a network fetch inside a build action. Fetching
+# jimtcl during the repository fetch keeps that cached and content-addressed.
 _OPENOCD_BUILD = """
 load("@rules_foreign_cc//foreign_cc:defs.bzl", "configure_make")
 
@@ -182,7 +182,20 @@ def _openocd_ext_impl(_mctx):
         name = "openocd_src",
         build_file_content = _OPENOCD_BUILD,
         commit = "49ef1d0107909045e31a728406fcfaeb6f1d5946",  # tag openocd-cubeide-v2.1.0
-        init_submodules = True,
+        # The two submodules the build reads, and a fetch that fails without them -- not
+        # init_submodules, which checks out all three and ignores a failed `git submodule update`.
+        # The third is tools/git2cl, from git.savannah.nongnu.org, which only `make dist` uses. On
+        # CI one fresh fetch took 4m45s and came back with no git2cl at all and only .git files in
+        # jimtcl/ and libjaylink/ -- the update had failed at git2cl, the first of the three. The
+        # fetch still succeeded, Bazel cached it as the repository, and the build failed at
+        # configure, "jimtcl not found". libjaylink is needed although J-Link support is off
+        # (--disable-jlink): automake requires its directory. patch_cmds run before Bazel deletes
+        # .git, and a failing one fails the fetch.
+        patch_cmds = [
+            "git submodule update --init --checkout --force jimtcl src/jtag/drivers/libjaylink",
+            "test -f jimtcl/configure && test -f src/jtag/drivers/libjaylink/configure.ac" +
+            " || { echo 'jimtcl or libjaylink did not check out' >&2; exit 1; }",
+        ],
         remote = "https://github.com/STMicroelectronics/OpenOCD.git",
     )
 
