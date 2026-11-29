@@ -1,4 +1,4 @@
-From 8eb25b46b21edfffb3f75cb952819971764a2458 Mon Sep 17 00:00:00 2001
+From 2c404921dd45b70d91af5992ff9f74976a21f9ca Mon Sep 17 00:00:00 2001
 From: Damien Dusha <Damien Dusha>
 Date: Sat, 28 Nov 2026 20:20:14 +1000
 Subject: [PATCH] CLI: remove commands by their handles, last registered first
@@ -18,16 +18,17 @@ the right handles, but first to last.
 With a CLI whose handles are positions in its table, as many small ones
 are, removing first to last is wrong even with the right handles:
 removing one moves every later command down a slot, so each later handle
-names the entry after its own. The same holds across modules: the Kalman servo registers its commands
-in ptp_common_init(), after ptp_init() has registered flexPTP's, so they
-must be removed first. ptp_deinit() removed flexPTP's first, which moved
-the servo's down and left its handles naming nothing; it now deinitialises
-the servo before it removes the commands.
+names the entry after its own. The same holds across modules: the Kalman
+servo registers its commands in ptp_common_init(), after ptp_init() has
+registered flexPTP's, so they must be removed first. ptp_deinit()
+removed flexPTP's first, which moved the servo's down and left its
+handles naming nothing; it now deinitialises the servo before it removes
+the commands.
 
-All three now pass the handles, last
-first, which is right for that kind of CLI and makes no difference to one
-with stable handles. (The PID servo is not built in the configuration
-measured below; its change is the same reordering.)
+All three now pass the handles, last first, which is right for that kind
+of CLI and makes no difference to one with stable handles. (The PID
+servo is not built in the configuration measured below; its change is
+the same reordering.)
 
 Measured on the host against a command table with exactly those
 semantics -- flexPTP's 17 core commands and the Kalman servo's 3, between
