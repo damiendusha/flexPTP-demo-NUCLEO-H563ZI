@@ -134,6 +134,31 @@ jobs:
           targets=$(bazel query 'kind(cc_test, //...)')
           bazel test --config=asan --test_output=errors $targets
 
+  # The C/C++ tests once more, under MemorySanitizer (--config=msan in .bazelrc): an uninitialised
+  # value that decides a branch, an address or a system call fails the test, with where it was
+  # created. GCC has none, so this compiles the host build with clang, from a trimmed LLVM release
+  # with a libc++ instrumented to match, built when the toolchain is first fetched
+  # (//bazel:llvm_msan.bzl; it needs the image's cmake and ninja). Its own job and cache, for the
+  # reasons the sanitizers job has its own, and because nothing else fetches that toolchain. See
+  # docs/static_analysis_plan.md, phase 6.
+  msan:
+    name: MemorySanitizer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel
+          key: bazel-msan-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
+          restore-keys: bazel-msan-${{ runner.os }}-
+
+      # The script names the C/C++ tests, as the sanitizers job does, and points MSan at the
+      # toolchain's llvm-symbolizer so a report gives file and line.
+      - name: Test under MemorySanitizer
+        run: tools/sanitizers/msan.sh --test_output=errors
+
   # clang-tidy and cppcheck over every first-party library the two firmwares link, as the board
   # builds them, each with that target's own include paths and defines. clang-tidy brings the Clang
   # Static Analyzer -- a second path-sensitive engine beside -fanalyzer -- and the bugprone, cert,
