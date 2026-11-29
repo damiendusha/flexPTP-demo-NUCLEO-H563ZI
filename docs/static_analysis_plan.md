@@ -1,7 +1,7 @@
 # Static analysis and sanitizers — a coverage plan
 
-**Status: decided 2026-11-28. Phases 1–3 done and merged; phase 4 done 2026-11-29, awaiting
-review before it merges. Phases 5–9 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
+**Status: decided 2026-11-28. Phases 1–4 done and merged; phase 9 done 2026-11-29, ahead of
+phase 5 as decided, awaiting review before it merges. Phases 5–8 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
 not committed. The maintainer's decisions are in [§5](#5-decisions-taken) and are folded into the
 phases.
 
@@ -598,7 +598,7 @@ Added 2026-11-28; its position in the order is still to be decided. Arm's newest
 `15.3.rel2` (2026-10-12); there is no GCC 16 from Arm yet. The two source manifests differ in one
 line: **binutils** (`e046e539…`, was `609397ff…`). GCC (`7909a9f8…`), newlib and glibc are the same
 commits, so the compiler's code generation and diagnostics should not move; the assembler and
-linker do. The x86-64 archive is published with sha256 `463df966…5d572d25215`, which is checked
+linker do. The x86-64 archive is published with sha256 `463df966…12ca30037a`, which is checked
 against Arm's `.sha256asc` before it is pinned.
 
 **What.** Bump the `http_archive` in `MODULE.bazel` (URL, `strip_prefix`, sha256). Then:
@@ -614,6 +614,30 @@ against Arm's `.sha256asc` before it is pinned.
 
 **Acceptance.** All of the above green, the measurements recorded in the commit, and
 testing_architecture.md's latest-verification section updated.
+
+*Done, 2026-11-29* (decided that day to come before Phase 5). The archive's sha256 was checked
+against Arm's `.sha256asc` before it was pinned (the digest's tail quoted above was wrong before
+this, and is corrected). Then:
+
+- **rel2 is a rebuild, as far as this project can tell.** The source-manifest difference above
+  could not be confirmed from the archive: the manifests it ships are configure options only, and
+  rel1's and rel2's are byte-identical. GCC reports `15.3.1 20260627` in both and binutils
+  `2.45.1.20260126` in both; only Arm's build number moves, `arm-15.149` to `arm-15.181`.
+- **Every first-party and vendored object is identical**, all 964 in each of `dbg` and `opt`,
+  once `.comment` -- where GCC writes its release name -- is set aside. So no gate could move, and
+  none did: zero warnings, `-fanalyzer` clean, the lint clean, the vendored survey at 29 warnings
+  (two fewer than phase 3's 31, both the `month` warning U17 removed).
+- **Both images differ in two sections and nothing else**: `.comment`, and the build ID, a SHA-1
+  over the image that includes it. Every code, data and debug section is byte-identical; no
+  function moved or changed size. On the board that means a new 20-byte build ID and the same
+  firmware.
+- The link output has no warnings, under `-Wl,--fatal-warnings`; `tools/ci/check_cxx_rules.sh`
+  loses its fallback to a `build.sh`-era `toolchains/` copy that named rel1.
+- Board, through `tools/hil/matrix.sh` (S8 only; the images are code-identical, so the scenario
+  campaign was not repeated): the host suites 30/30 in each mode, then S8 on all four images --
+  release and debug ThreadX 14/14, release and debug FreeRTOS 13/14 with the documented `threads`
+  SKIP -- each image byte-identical to the one compared above. Build IDs in
+  testing_architecture.md's latest verification.
 
 ## 4. Not planned, and why
 

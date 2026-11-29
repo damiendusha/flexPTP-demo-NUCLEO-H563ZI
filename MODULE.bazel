@@ -61,17 +61,20 @@ clang_tidy_release(
 # The Arm GNU toolchain
 # ---------------------------------------------------------------------------
 #
-# The same archive, from the same URL, that build.sh downloads -- so during the coexistence
-# period both build systems compile with the identical compiler. build.sh fetches it with no
-# integrity check at all; pinning the digest here is a small independent gain.
+# Arm GNU Toolchain 15.3.rel2 (2026-10-12), pinned by the sha256 Arm publishes beside it
+# (.sha256asc). Was 15.3.rel1: the two differ in binutils only -- the same GCC, newlib and glibc
+# commits -- which is why every first-party object is identical across the bump but for its
+# .comment, and the images differ only where the new linker lays them out. Phase 9 of
+# docs/static_analysis_plan.md has the measurements. A compiler bump is the one commit in which
+# a new -Werror or -fanalyzer diagnostic may arrive (D13), so it re-runs every gate.
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 http_archive(
     name = "arm_gnu_toolchain",
     build_file = "//toolchain:arm_gnu.BUILD",
-    sha256 = "563bebb2b97d53382b956d6ee1fe61e2cae26699901417234a37df505ef9b5fa",
-    strip_prefix = "arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi",
-    urls = ["https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/15.3.rel1/arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi.tar.xz"],
+    sha256 = "463df9665c246fa13bab2102115bbf83440661b6eb70b44f3dfd4712ca30037a",
+    strip_prefix = "arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi",
+    urls = ["https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/15.3.rel2/arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz"],
 )
 
 register_toolchains(

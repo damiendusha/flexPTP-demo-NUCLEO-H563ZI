@@ -897,6 +897,7 @@ Verified non-vacuous: a `std::vector` in an NSD unit fails it on `_ZdlPv`.
 
 The script's fallback path to `toolchains/arm-gnu-toolchain-15.3.rel1-.../bin/arm-none-eabi-nm`
 must be updated or bypassed — under Bazel that directory is not where the compiler lives.
+*(Removed 2026-11-29 with the move to 15.3.rel2: the Bazel tests always pass `nm`.)*
 
 ### 7.5 cppcheck
 

@@ -17,10 +17,11 @@ set -euo pipefail
 ELF="${1:?usage: $0 <elf> [nm]}"
 NM="${2:-arm-none-eabi-nm}"
 
+# The Bazel tests pass the pinned toolchain's nm. There used to be a fallback here to the copy
+# build.sh unpacked into toolchains/; build.sh and that directory are gone.
 if ! command -v "${NM}" >/dev/null 2>&1; then
-    # Fall back to the toolchain build.sh fetches.
-    ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-    NM="${ROOT}/toolchains/arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-nm"
+    echo "no ${NM}: pass the toolchain's arm-none-eabi-nm as the second argument" >&2
+    exit 2
 fi
 
 # Mangled names, because that is what is in the symbol table:

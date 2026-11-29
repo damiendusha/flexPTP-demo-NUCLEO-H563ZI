@@ -649,7 +649,25 @@ accident.
 
 ## Latest full verification
 
-2026-11-27, tree `b742e43` with the `DEBUG` fix to `toolchain/BUILD.bazel`, all nine flexPTP
+**2026-11-29, the compiler bump to Arm GNU Toolchain 15.3.rel2** (phase 9 of
+[`docs/static_analysis_plan.md`](../../../../docs/static_analysis_plan.md)), tree `2960011` with
+`CLI_REMOVE_CMD` defined and all twelve flexPTP patches. Every object is identical to rel1's but for
+`.comment`, and each image differs from rel1's only in `.comment` and its build ID, so this is S8
+through `tools/hil/matrix.sh`, not the scenario campaign; that is the 2026-11-27 entry below. Host
+suites: 30/30 in fastbuild, `dbg` and `opt`.
+
+| Image | Build ID | Text | S8 |
+|---|---|---|---|
+| release ThreadX | `90c53925` | 144 260 B | 14/14 |
+| release FreeRTOS | `6eef0f44` | 158 300 B | 13/14, `threads` SKIP |
+| debug ThreadX | `34a93ddf` | 154 316 B | 14/14 |
+| debug FreeRTOS | `06f7afda` | 160 732 B | 13/14, `threads` SKIP |
+
+Earlier the same day, on rel1 with `CLI_REMOVE_CMD` just defined: `stopstart` and `stopstart_busy`
+37/37 on each release image, and `stacks` with the CLI thread keeping 868 B (ThreadX) and 920 B
+(FreeRTOS) untouched.
+
+**2026-11-27**, tree `b742e43` with the `DEBUG` fix to `toolchain/BUILD.bazel`, all nine flexPTP
 patches, every dependency at upstream head. Host suites: 24/24 targets in fastbuild, `dbg` and
 `opt`. On the board:
 
