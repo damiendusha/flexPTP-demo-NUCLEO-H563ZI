@@ -65,7 +65,7 @@ void MSG(const char *format, ...) {
     char line[1024];
     va_list ap;
     va_start(ap, format);
-    vsnprintf(line, sizeof(line), format, ap);
+    (void)vsnprintf(line, sizeof(line), format, ap);
     va_end(ap);
     msg_append(line);
 }

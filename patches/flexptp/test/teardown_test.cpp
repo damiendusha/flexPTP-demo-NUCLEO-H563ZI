@@ -56,6 +56,7 @@ extern "C" void MSG(const char *format, ...) {
         xSemaphoreTake(g_gate, portMAX_DELAY);
         g_blocked_task = nullptr;
     }
+    // cppcheck-suppress dangerousTypeCast ; FreeRTOS's xSemaphoreGive() macro casts in C style
     xSemaphoreGive(g_msgMtx);
 }
 
@@ -68,6 +69,7 @@ void open_gate_after(TickType_t delay) {
         [](void *) {
             vTaskDelay(s_delay);
             g_gate_closed = false;
+            // cppcheck-suppress dangerousTypeCast ; FreeRTOS's xSemaphoreGive() macro casts in C style
             xSemaphoreGive(g_gate);
             vTaskDelete(nullptr);
         },
@@ -158,7 +160,7 @@ int g_result = 1;
 void test_main(void *) {
     efence_unblock_faults_in_this_thread();
     g_result = RUN_ALL_TESTS();
-    std::fflush(nullptr);
+    (void)std::fflush(nullptr);
     std::exit(g_result);
 }
 
@@ -169,7 +171,7 @@ int main(int argc, char **argv) {
     efence_install_fault_handler();
     g_msgMtx = xSemaphoreCreateMutex();
     g_gate = xSemaphoreCreateBinary();
-    xTaskCreate(test_main, "tests", configMINIMAL_STACK_SIZE * 4, nullptr, tskIDLE_PRIORITY + 1, nullptr);
+    xTaskCreate(test_main, "tests", static_cast<configSTACK_DEPTH_TYPE>(configMINIMAL_STACK_SIZE) * 4, nullptr, tskIDLE_PRIORITY + 1, nullptr);
     vTaskStartScheduler();
     return 2;   // not reached
 }

@@ -1,7 +1,7 @@
 # Static analysis and sanitizers — a coverage plan
 
-**Status: decided 2026-11-28. Phases 1–4 done and merged; phase 9 done 2026-11-29, ahead of
-phase 5 as decided, awaiting review before it merges. Phases 5–8 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
+**Status: decided 2026-11-28. Phases 1–4 and 9 done and merged; phase 5 done 2026-11-29, awaiting
+review before it merges. Phases 6–8 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
 not committed. The maintainer's decisions are in [§5](#5-decisions-taken) and are folded into the
 phases.
 
@@ -456,7 +456,7 @@ first-party file's host build where one exists.
   against the build machine's `/usr/include`. `tools/lint/linters.bzl` adds `--target=arm-none-eabi`,
   newlib as `-isystem`, libstdc++ as `-cxx-isystem`, and `-nostdlibinc -nostdinc++`, so clang uses
   nothing of the machine's and none of its own libc++. The target set is every first-party library
-  the two firmwares link (`tools/lint/clang_tidy.sh`); the in-tree targets that compile vendored code
+  the two firmwares link (`tools/lint/clang_tidy.sh`, since phase 5 `lint.sh`); the in-tree targets that compile vendored code
   -- flexPTP's half of `flexptp_library`, lwIP's `sys_arch.c`, ARM's CMSIS-RTOS wrapper -- are
   tagged `no-lint`.
 
@@ -521,6 +521,45 @@ and the checks run with rule numbers only.
 **Acceptance.** As today, plus two things: a defect that depends on a HAL macro is caught, which
 the current job cannot see at all; and an out-of-bounds write is reported through the
 Bazel-built binary. The second is the check that it actually started.
+
+*Done, 2026-11-29.* cppcheck 2.20.0 from BCR, run by `rules_lint`'s aspect beside clang-tidy, in one
+`tools/lint/lint.sh` and one CI job, **Lint (clang-tidy, cppcheck)**; the apt job, its include-prefix
+symlink and its forced `FreeRTOSConfig.h` are gone. What it took:
+
+- **BCR's cppcheck was broken twice**, and the second time silently (`patches/cppcheck`). The `cfg/`
+  defect was as measured above; fixed by building the binary as `bin/cppcheck` with `cfg/` and
+  `platforms/` copied beside it, where cppcheck looks through `/proc/self/exe`. That made it run --
+  and report nothing on an out-of-bounds write that apt's 2.19 reported, because `--doc` listed 3
+  checks of 25: each registers through a static in its own `lib/check*.cpp`, and an ordinary static
+  library let the linker drop the 22 nothing referenced. `alwayslink` fixed it. The probe is what
+  found it; "it starts" would have passed.
+- **Defines, as the spike was to check: the aspect passed none** (`patches/aspect_rules_lint`, five
+  lines, as its clang-tidy aspect already does). Each target's own now reach cppcheck -- `ETH_NETXDUO`
+  for one firmware, `ETH_LWIP` for the other -- so it checks the configuration built; the arguments
+  in `tools/lint/linters.bzl` keep only `__GNUC__`, which GCC builds in, and the platform, now
+  `arm32-wchar_t4` (the board's unsigned `char`) where the apt job had `unix32`.
+- **Clean on the board's build**: 31 targets, no findings. The probes: an out-of-bounds write is
+  reported; and an array sized by `ETH_MAX_PACKET_SIZE` (1528, defined only in the HAL's Ethernet
+  header) and indexed at that size is reported as `Array 'b[1528]' accessed at index 1528` -- where
+  the apt job's cppcheck, with its flags, returns 0 on the same file.
+- **The host's build too**, as decided after Phase 4: `clang_tidy_host` and `cppcheck_host`, over
+  every first-party target the host builds, GoogleTest files included (`--platform=unix64`, so the
+  64-bit `uintptr_t` the apt job had to exclude for is read right). clang-tidy needed `-fanalyzer`
+  dropped from what it is handed (the same patch); and five in-tree test libraries that compile
+  flexPTP's or ARM's sources are now `no-lint`, like their firmware counterparts. With the tests:
+  335 clang-tidy findings, 306 of them GoogleTest's idioms -- every `TEST()` registers through a
+  static (176), fixtures keep `optional<>`s emplaced in `SetUp()` (72) and public members (27) --
+  turned off for the host only, with const-correctness. Fixed: one real defect, in
+  `test_blocking_fifo.cpp` (`clang-analyzer-core.StackAddressEscape`): on a timeout the test
+  returned while its drain thread was still writing into the test's stack and the fixture's FIFO;
+  a guard now ends the thread first. Twenty diagnostics' `fprintf`s are `(void)`, three
+  multiplications are done in the type they are used in -- and cppcheck then caught the `%u` that
+  left in `host_arena.c`'s message, fixed to `%zu`. Two deliberate `#include "….c"` test rigs and
+  FreeRTOS's C-style-cast macro carry inline suppressions with their reasons. A NULL dereference
+  added to a host shim fails the host lint.
+
+The firmware is untouched by all of it: both images in `dbg` and `opt` are byte-identical to those
+Phase 9 verified on the board.
 
 ### Phase 6 — MSan, with our own instrumented libc++
 
@@ -696,7 +735,5 @@ Asked and answered on 2026-11-29, after Phase 4:
   UB-shaped subset on the real code generation, not the rest.
 - **Concurrency**: interrupt-versus-thread races are a bench problem, as testing_architecture.md
   already says.
-- **clang-tidy sees the board's build only.** First-party code that exists only on the host -- the
-  Cortex-M33 shims, the Ethernet model, the driver's test rig, the GoogleTest files -- is not
-  linted; `-fanalyzer` and the sanitizers cover it. A second aspect without the ARM arguments would
-  reach it.
+- **The host's lint skips GoogleTest's idioms** -- static registration, fixtures' public members and
+  their `optional<>`s -- and const-correctness, which the board's build checks. Phase 5.

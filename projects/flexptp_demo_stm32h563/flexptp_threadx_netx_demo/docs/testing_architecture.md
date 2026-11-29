@@ -588,8 +588,7 @@ What this exercise taught, each lesson of which changed the code:
 | **Build** (both firmwares × `dbg`, `opt`) | all four images compile and link, with **zero first-party warnings** (`-Werror`); then GCC's `-fanalyzer` over each image's first-party code, also as errors (`--features=analyze`) |
 | **Tests** | `bazel test //...`: layers 1–5, including building ST's OpenOCD from source — a clean clone can flash; then `tools/ci/check_warning_scope.py`: every first-party compile, board and host, is under its warnings and none carries `-w` |
 | **Sanitizers** | the C/C++ tests again under AddressSanitizer, LeakSanitizer and UBSan (`--config=asan`), each fatal on its first report |
-| **Lint** | clang-tidy over every first-party library the two firmwares link, as the board builds them (`tools/lint/clang_tidy.sh`): the Clang Static Analyzer and the `bugprone`, `cert`, `misc`, `portability` and `performance` checks, each enabled check an error |
-| **Static analysis** | `cppcheck` over each firmware's own directory and over the shared `lib/`; GCC's `-fanalyzer` compiles the first-party host code inside **Tests**, as warnings |
+| **Lint** | `tools/lint/lint.sh`: clang-tidy and cppcheck over every first-party library the two firmwares link, as the board builds them, then over the host's build of all first-party code, tests included -- each target with its own include paths and defines. The Clang Static Analyzer, the `bugprone`, `cert`, `misc`, `portability` and `performance` checks, and cppcheck's `warning` and `portability`, with the HAL and kernels' headers in view; every finding an error |
 | **Docs cross-references** | every relative link and in-document anchor in the Markdown resolves |
 
 **The board is not in CI.** Layers 6–8 are run by hand, by the procedures above, and their results
@@ -620,14 +619,12 @@ accident.
   `if (p == NULL)` is reported at `-O2` and not at `-O0`. One blind spot, measured on GCC 15.2:
   a NULL dereference is reported at offset 0 only — `p->first` is caught, `p->later` is not,
   even unconditionally.
-- **cppcheck runs without the HAL or the kernels.** Their headers are fetched by Bazel and are not
-  on disk in that job, so missing includes are suppressed and HAL and RTOS types are opaque to it.
-  `lib/`'s host-only code — the shims, the Ethernet model, `mac_drv_uut.c` and the GoogleTest
-  files — is excluded: `--platform=unix32` models the target and misreads their 64-bit
-  `uintptr_t`. `-fanalyzer` covers that code instead.
-- **clang-tidy sees the board's build only.** Host-only first-party code -- the Cortex-M33 shims,
-  the Ethernet model, `mac_drv_uut.c`, the GoogleTest files -- is not linted; `-fanalyzer` and the
-  sanitizers cover it.
+- **The lint does not see vendored code**, by design: the in-tree targets that compile flexPTP's,
+  lwIP's or ARM's sources are tagged `no-lint`, as they are `-w`. `tools/ci/vendored_warnings.py`
+  is the one look under that.
+- **On the host, the lint skips what GoogleTest's idioms trip**: static registration
+  (`cert-err58-cpp`), fixtures' public members and `optional<>`s emplaced in `SetUp()`, and
+  const-correctness. The board's build has all of them on.
 - **FreeRTOS's `threads` check is a permanent SKIP.** Its `osinfo` does not enumerate tasks, so the
   documented FreeRTOS task priorities are not asserted on the board.
 - **All three receive drop counters are instrumented and none has ever fired** under ordinary

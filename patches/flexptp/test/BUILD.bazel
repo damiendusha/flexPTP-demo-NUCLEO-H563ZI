@@ -38,6 +38,7 @@ cc_library(
 
 cc_library(
     name = "flexptp_osless",
+    tags = ["no-lint"],  # flexPTP's own sources: not ours to lint, like flexptp_library's vendored half
     testonly = True,
     srcs = [
         "@flexptp//:core_srcs",
@@ -128,6 +129,7 @@ cc_library(
 
 cc_library(
     name = "flexptp_osless_cli",
+    tags = ["no-lint"],  # flexPTP's own sources: not ours to lint, like flexptp_library's vendored half
     testonly = True,
     srcs = [
         "@flexptp//:core_srcs",
@@ -185,6 +187,7 @@ cc_library(
 
 cc_library(
     name = "flexptp_freertos",
+    tags = ["no-lint"],  # flexPTP's own sources: not ours to lint, like flexptp_library's vendored half
     testonly = True,
     srcs = [
         "@flexptp//:core_srcs",

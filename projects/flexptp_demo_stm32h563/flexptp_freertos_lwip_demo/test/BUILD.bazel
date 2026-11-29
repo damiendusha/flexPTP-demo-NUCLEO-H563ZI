@@ -73,6 +73,7 @@ cc_library(
 
 cc_library(
     name = "host_cmsis_rtos",
+    tags = ["no-lint"],  # ARM's CMSIS-RTOS wrapper, vendored
     testonly = True,
     srcs = ["//third_party/CMSIS:CMSIS_RTOS_V2/cmsis_os2_freertos.c"],
     hdrs = [

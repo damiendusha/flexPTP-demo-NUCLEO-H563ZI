@@ -1,0 +1,33 @@
+diff --git a/lint/clang_tidy.bzl b/lint/clang_tidy.bzl
+index f94cfb3..7aed8f8 100644
+--- a/lint/clang_tidy.bzl
++++ b/lint/clang_tidy.bzl
+@@ -101,6 +101,7 @@ def _toolchain_flags(ctx, user_flags, action_name = ACTION_NAMES.cpp_compile):
+ def _update_flag(flag):
+     # update from MSVC C++ standard to clang C++ standard
+     unsupported_flags = [
++        "-fanalyzer",
+         "-fno-canonical-system-headers",
+         "-fstack-usage",
+         "/nologo",
+diff --git a/lint/cppcheck.bzl b/lint/cppcheck.bzl
+index d2e2fc9..1a68d47 100644
+--- a/lint/cppcheck.bzl
++++ b/lint/cppcheck.bzl
+@@ -41,8 +41,15 @@ def _prefixed(list, prefix):
+     return array
+ 
+ def _get_compiler_args(compilation_context):
+-    # add includes
+     args = []
++
++    # add defines, as clang_tidy.bzl does: without them cppcheck either checks every #ifdef
++    # configuration it can find, or -- given any -D in `args` -- only the one those name, which
++    # is not the build's
++    args.extend(_prefixed(compilation_context.defines.to_list(), "-D"))
++    args.extend(_prefixed(compilation_context.local_defines.to_list(), "-D"))
++
++    # add includes
+     args.extend(_prefixed(compilation_context.framework_includes.to_list(), "-I"))
+     args.extend(_prefixed(compilation_context.includes.to_list(), "-I"))
+     args.extend(_prefixed(compilation_context.quote_includes.to_list(), "-I"))

@@ -1,0 +1,71 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -37,10 +37,15 @@
+ 
+ # Core library
+ 
++# alwayslink: every check registers itself through a static object in its own lib/check*.cpp,
++# which nothing else references. Linked as an ordinary static library, the linker keeps only the
++# objects something does reference -- 3 of the 25 checks -- and cppcheck reports nothing it would
++# have found with the other 22, exit code 0, no complaint: an out-of-bounds write goes unreported.
+ cc_library(
+     name = "cppcheck_core",
+     srcs = glob(["lib/*.cpp"]),
+     hdrs = glob(["lib/*.h"]),
++    alwayslink = True,
+     strip_include_prefix = "lib",
+     deps = [
+         ":picojson",
+@@ -70,9 +75,6 @@
+         exclude = ["cli/main.cpp"],
+     ),
+     hdrs = glob(["cli/*.h"]),
+-    copts = [
+-        "-DFILESDIR=\\\".\\\"",
+-    ],
+     strip_include_prefix = "cli",
+     deps = [
+         ":cppcheck_core",
+@@ -81,10 +83,41 @@
+ )
+ 
+ # Executable
++#
++# cppcheck cannot analyse anything without its library configurations, std.cfg first. It looks for
++# them in the directory its executable is in, and in that directory's cfg/ -- found through
++# /proc/self/exe, so through any symlink to the real file -- and, if FILESDIR is defined, in
++# FILESDIR/cfg relative to wherever it runs. FILESDIR is not defined: "." made it depend on the
++# working directory, and nothing put cfg/ there. Instead the binary is built one directory down,
++# as bin/cppcheck, and cfg/ is copied beside it as bin/cfg/, which is where it looks. Platform
++# descriptions (--platform=arm32-wchar_t4 and the rest) are looked for the same way, beside the
++# executable in platforms/, so they are copied to bin/platforms/. (Not at the top: a copy there
++# would be named like the source file it copies.) The copies are the binary's data, so they are
++# built with it wherever it runs.
++
++_CFGS = glob(["cfg/*.cfg"])
++
++_PLATFORMS = glob(["platforms/*.xml"])
++
++genrule(
++    name = "cfg_beside_binary",
++    srcs = _CFGS + _PLATFORMS,
++    outs = ["bin/" + f for f in _CFGS + _PLATFORMS],
++    cmd = " && ".join([
++        "for f in $(locations " + f + "); do cp $$f $(RULEDIR)/bin/" + f + "; done"
++        for f in _CFGS + _PLATFORMS
++    ]),
++)
+ 
+-cc_binary(
++alias(
+     name = "cppcheck",
++    actual = ":bin/cppcheck",
++)
++
++cc_binary(
++    name = "bin/cppcheck",
+     srcs = ["cli/main.cpp"],
++    data = [":cfg_beside_binary"],
+     linkopts = select({
+         "@platforms//os:windows": [],
+         "//conditions:default": ["-lpthread"],

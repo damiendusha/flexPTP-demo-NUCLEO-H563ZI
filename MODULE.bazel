@@ -36,6 +36,16 @@ bazel_dep(name = "googletest", version = "1.18.0", dev_dependency = True)
 # that depends on this module needs it. A change to D2's list, recorded in docs/bazel_decisions.md.
 bazel_dep(name = "aspect_rules_lint", version = "2.9.1", dev_dependency = True)
 
+# Its cppcheck aspect passes each target's include paths but not its defines, so cppcheck checked
+# the code in a configuration that is not the build's. A five-line patch passes them, as its own
+# clang-tidy aspect already does; patches/aspect_rules_lint/README.md.
+single_version_override(
+    module_name = "aspect_rules_lint",
+    patch_strip = 1,
+    patches = ["//patches/aspect_rules_lint:0001-defines-and-gcc-flags.patch"],
+    version = "2.9.1",
+)
+
 # aspect_rules_lint depends on rules_buf 0.5.2, which depends on rules_go 0.42.0. That rules_go
 # predates Bazel 9 (it uses the native CcInfo, since removed) and registers its Go toolchains
 # globally, so with it in the graph toolchain resolution fails for every target in the build,
@@ -43,6 +53,19 @@ bazel_dep(name = "aspect_rules_lint", version = "2.9.1", dev_dependency = True)
 single_version_override(
     module_name = "rules_go",
     version = "0.65.0",
+)
+
+# cppcheck, phase 5: built from source by BCR's module and pinned, rather than whatever the CI
+# image's apt has. As packaged it cannot analyse anything -- it cannot find its std.cfg -- so a
+# patch to the module's BUILD overlay puts cfg/ where the binary looks;
+# patches/cppcheck/README.md says how and why, and when it can go.
+bazel_dep(name = "cppcheck", version = "2.20.0", dev_dependency = True)
+
+single_version_override(
+    module_name = "cppcheck",
+    patch_strip = 1,
+    patches = ["//patches/cppcheck:0001-cfg-and-checks.patch"],
+    version = "2.20.0",
 )
 
 # The clang-tidy itself: LLVM 22.1.8's, unpacked to just the binary and clang's builtin headers

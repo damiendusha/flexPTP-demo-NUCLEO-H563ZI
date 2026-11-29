@@ -22,7 +22,7 @@ int g_read_cb_result = ETHHW_RET_RX_PROCESSED;
 std::uint32_t lo32(const void *p) {
     auto v = reinterpret_cast<std::uintptr_t>(p);
     if ((v >> 32) != 0) {
-        std::fprintf(stderr, "eth_model: %p is outside the 32-bit arena\n", p);
+        (void)std::fprintf(stderr, "eth_model: %p is outside the 32-bit arena\n", p);
         std::abort();
     }
     return static_cast<std::uint32_t>(v);

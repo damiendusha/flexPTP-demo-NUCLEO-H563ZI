@@ -1,0 +1,2 @@
+# Applied to aspect_rules_lint through single_version_override in MODULE.bazel.
+exports_files(["0001-defines-and-gcc-flags.patch"])

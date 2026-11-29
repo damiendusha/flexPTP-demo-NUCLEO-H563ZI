@@ -123,17 +123,17 @@ void efence_install_fault_handler(void) {
 /* ---- kernel hooks named by the host FreeRTOSConfig.h ---- */
 
 void vAssertCalled(const char *file, int line) {
-    fprintf(stderr, "FreeRTOS configASSERT failed: %s:%d\n", file, line);
+    (void)fprintf(stderr, "FreeRTOS configASSERT failed: %s:%d\n", file, line);
     _exit(4);
 }
 void vApplicationIdleHook(void) {}
 void vApplicationTickHook(void) {}
 void vApplicationMallocFailedHook(void) {
-    fprintf(stderr, "FreeRTOS: pvPortMalloc failed\n");
+    (void)fprintf(stderr, "FreeRTOS: pvPortMalloc failed\n");
     _exit(5);
 }
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name) {
     (void)task;
-    fprintf(stderr, "FreeRTOS: stack overflow in %s\n", name ? name : "?");
+    (void)fprintf(stderr, "FreeRTOS: stack overflow in %s\n", name ? name : "?");
     _exit(6);
 }

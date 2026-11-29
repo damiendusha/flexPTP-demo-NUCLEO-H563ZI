@@ -1,0 +1,2 @@
+# Applied to BCR's cppcheck module through single_version_override in MODULE.bazel.
+exports_files(["0001-cfg-and-checks.patch"])

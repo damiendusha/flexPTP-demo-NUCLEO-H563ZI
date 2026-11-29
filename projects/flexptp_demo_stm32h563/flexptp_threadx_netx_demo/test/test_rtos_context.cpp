@@ -266,7 +266,7 @@ int main(int argc, char **argv) {
     g_argv = argv;
 
     if (osKernelInitialize() != osOK) {
-        std::fprintf(stderr, "osKernelInitialize() failed\n");
+        (void)std::fprintf(stderr, "osKernelInitialize() failed\n");
         return 2;
     }
 
@@ -276,7 +276,7 @@ int main(int argc, char **argv) {
     attr.priority = osPriorityNormal;
 
     if (osThreadNew(test_main, nullptr, &attr) == nullptr) {
-        std::fprintf(stderr, "could not create the test thread\n");
+        (void)std::fprintf(stderr, "could not create the test thread\n");
         return 2;
     }
 

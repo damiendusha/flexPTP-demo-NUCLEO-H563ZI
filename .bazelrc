@@ -43,13 +43,20 @@ test:asan --test_env=UBSAN_OPTIONS=print_stacktrace=1
 # -Wanalyzer-deref-before-check (blocking_fifo.c, cli.c): noise about the instrumentation.
 build:asan --per_file_copt=.*@-fno-analyzer
 
-# clang-tidy over first-party code as the board builds it -- phase 4 of
-# docs/static_analysis_plan.md. Every enabled check (.clang-tidy) fails the build. Run through
-# tools/lint/clang_tidy.sh, which names the targets: every first-party library the firmwares link.
+# clang-tidy and cppcheck over first-party code as the board builds it -- phases 4 and 5 of
+# docs/static_analysis_plan.md. Any finding fails the build. Run through tools/lint/lint.sh,
+# which names the targets: every first-party library the firmwares link.
 build:lint --config=target
-build:lint --aspects=//tools/lint:linters.bzl%clang_tidy_target
+build:lint --aspects=//tools/lint:linters.bzl%clang_tidy_target,//tools/lint:linters.bzl%cppcheck_target
 build:lint --output_groups=rules_lint_human
 build:lint --@aspect_rules_lint//lint:fail_on_violation
+
+# The same two over the host's build of first-party code: the shims, the Ethernet model, the
+# driver's test rig and the GoogleTest files, with host arguments (tools/lint/linters.bzl).
+# tools/lint/lint.sh runs this second, over //projects/... //patches/... //tools/...
+build:lint_host --aspects=//tools/lint:linters.bzl%clang_tidy_host,//tools/lint:linters.bzl%cppcheck_host
+build:lint_host --output_groups=rules_lint_human
+build:lint_host --@aspect_rules_lint//lint:fail_on_violation
 
 # No usage reports. aspect_rules_lint depends on aspect_tools_telemetry, which by default POSTs a
 # report to telemetry.aspect.build whenever its repository is fetched -- Bazel and module

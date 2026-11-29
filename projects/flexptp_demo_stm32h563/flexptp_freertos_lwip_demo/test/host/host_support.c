@@ -29,7 +29,7 @@ void xPortSysTickHandler(void) {}
    symptom. */
 void vAssertCalled(const char *file, int line);
 void vAssertCalled(const char *file, int line) {
-    fprintf(stderr, "FreeRTOS configASSERT failed: %s:%d\n", file, line);
+    (void)fprintf(stderr, "FreeRTOS configASSERT failed: %s:%d\n", file, line);
     abort();
 }
 
@@ -40,7 +40,7 @@ void vApplicationIdleHook(void) {}
 void vApplicationTickHook(void) {}
 
 void vApplicationMallocFailedHook(void) {
-    fprintf(stderr, "FreeRTOS malloc failed -- raise configTOTAL_HEAP_SIZE in "
+    (void)fprintf(stderr, "FreeRTOS malloc failed -- raise configTOTAL_HEAP_SIZE in "
                     "test/host/FreeRTOSConfig.h\n");
     abort();
 }
@@ -48,7 +48,7 @@ void vApplicationMallocFailedHook(void) {
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name);
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name) {
     (void)task;
-    fprintf(stderr, "FreeRTOS stack overflow in task '%s' -- raise "
+    (void)fprintf(stderr, "FreeRTOS stack overflow in task '%s' -- raise "
                     "configMINIMAL_STACK_SIZE\n", name ? name : "?");
     abort();
 }

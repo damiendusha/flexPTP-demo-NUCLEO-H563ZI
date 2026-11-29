@@ -317,6 +317,11 @@ anticipate:
   versions, OS, shell, whether it is CI, and a day-scoped hash of the README's first lines.
   `.bazelrc` sets `DO_NOT_TRACK`, the opt-out it honours; with it, it collects nothing (the report
   it lays down is `{}`) and runs no upload.
+- **`cppcheck` 2.20.0**, with `tinyxml2` 10.0.0 (48 modules now), a development dependency
+  built from source, with a carried patch to its BUILD overlay (`patches/cppcheck`): as packaged it
+  could not find its configuration, and once it could, it ran 3 of its 25 checks. `aspect_rules_lint`
+  carries one too (`patches/aspect_rules_lint`): its cppcheck aspect passed no defines, and its
+  clang-tidy aspect passed GCC's `-fanalyzer` through to clang.
 - **The clang-tidy is not a module.** It is LLVM 22.1.8's, from the release tarball, checked against
   the sha256 that `toolchains_llvm` 1.13.0 pins for it, unpacked to the binary and clang's builtin
   headers by `//bazel:clang_tidy.bzl`: 190 MB where `toolchains_llvm` unpacks 12 GB. `toolchains_llvm`

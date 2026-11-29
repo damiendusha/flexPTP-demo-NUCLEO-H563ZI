@@ -120,12 +120,13 @@ bazel test //projects/flexptp_demo_stm32h563/lib:mac_drv_tx_ring_test
 bazel test //tools/ci:cxx_rules_test
 ```
 
-The same tests under ASan, LSan and UBSan, and clang-tidy over the firmwares' own code as the board
-builds it (the first run fetches an LLVM release, 1.9 GB, of which it keeps 190 MB):
+The same tests under ASan, LSan and UBSan; and clang-tidy and cppcheck over first-party code, as
+the board builds it and then as the host does (the first run fetches an LLVM release, 1.9 GB, of
+which it keeps 190 MB, and builds cppcheck from source):
 
 ```bash
 bazel test --config=asan $(bazel query 'kind(cc_test, //...)')
-tools/lint/clang_tidy.sh
+tools/lint/lint.sh
 ```
 
 What each covers, and what it does not, is in
@@ -408,6 +409,8 @@ patches/
   flexptp/          twelve fixes, each filed upstream, applied by the fetch, deleted as each merges;
     test/           and the host tests that run flexPTP's real engine against them
   embfmt/           two patches, five formatting defects
+  cppcheck/         BCR's cppcheck module, made to work: its cfg/ beside the binary, all 25 checks linked
+  aspect_rules_lint/  the lint aspects: defines for cppcheck, and -fanalyzer kept from clang
 projects/flexptp_demo_stm32h563/
   lib/              shared by both firmwares:
     eth/              the MAC driver (mac_drv.c), PHY driver, framer, link state, and their host tests
@@ -559,7 +562,7 @@ marked, covering both:
 | [`docs/bazel_migration.md`](docs/bazel_migration.md) | The completed CMake → Bazel migration plan, phase by phase, and the two-firmware layout it arrived at |
 | [`tools/hil/README.md`](tools/hil/README.md) | The hardware harness: host setup, the checks, the scenarios, the fuzzer, the SWD tools |
 | [`projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/test/README.md`](projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/test/README.md) | How the driver and a real RTOS run on the host |
-| [`patches/flexptp/README.md`](patches/flexptp/README.md), [`patches/embfmt/README.md`](patches/embfmt/README.md) | What each carried patch fixes, how it was verified, how to regenerate and retire them |
+| [`patches/flexptp/README.md`](patches/flexptp/README.md), [`patches/embfmt/README.md`](patches/embfmt/README.md), [`patches/cppcheck/README.md`](patches/cppcheck/README.md), [`patches/aspect_rules_lint/README.md`](patches/aspect_rules_lint/README.md) | What each carried patch fixes, how it was verified, how to regenerate and retire them |
 | [`tools/upstream/README.md`](tools/upstream/README.md) | The flexPTP fixes' branches, pull requests and status, and how they are filed |
 
 **History** — kept as the record of how the firmware got here, not as a description of it:

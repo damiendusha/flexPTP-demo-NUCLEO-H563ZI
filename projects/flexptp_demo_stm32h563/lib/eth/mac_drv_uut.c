@@ -44,4 +44,5 @@ uint32_t host_fake_ipsr = 0U;
 #undef SBS
 #define SBS host_sbs
 
+// NOLINTNEXTLINE(bugprone-suspicious-include): the unit under test, included whole so its statics are reachable
 #include "mac_drv.c"

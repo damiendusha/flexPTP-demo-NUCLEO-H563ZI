@@ -30,6 +30,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # board's 24 KB just makes osThreadNew() fail at startup.
 cc_library(
     name = "host_cmsis_rtos",
+    tags = ["no-lint"],  # ARM's CMSIS-RTOS wrapper for ThreadX, vendored
     testonly = True,
     srcs = ["@cmsis_rtos_threadx//:cmsis_os2_src"],
     copts = [

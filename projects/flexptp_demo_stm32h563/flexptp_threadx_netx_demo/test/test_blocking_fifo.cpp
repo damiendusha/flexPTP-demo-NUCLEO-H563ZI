@@ -178,11 +178,25 @@ TEST_F(Fifo, PushAllDeliversEveryByteOfAnOversizedPayload) {
     s_got = &got;
     s_done = false;
 
+    /* However the test ends, the drain thread is gone before `got` and the fixture's FIFO are:
+     * a failing ASSERT below returns at once, and a consumer that had not finished would go on
+     * writing into both (clang-tidy, clang-analyzer-core.StackAddressEscape). */
+    struct Drain {
+        osThreadId_t th = nullptr;
+        ~Drain() {
+            if (th != nullptr && !s_done) {
+                osThreadTerminate(th);
+            }
+            s_got = nullptr;
+            s_f = nullptr;
+        }
+    } drain;
+
     osThreadAttr_t attr{};
     attr.name = "drain";
     attr.stack_size = 8192;
     attr.priority = osPriorityBelowNormal; /* below the pusher, so the FIFO really does fill */
-    osThreadId_t th = osThreadNew(
+    drain.th = osThreadNew(
         [](void *) {
             uint8_t buf[16];
             while (s_got->size() < kTotal) {
@@ -195,7 +209,7 @@ TEST_F(Fifo, PushAllDeliversEveryByteOfAnOversizedPayload) {
             osThreadExit();
         },
         nullptr, &attr);
-    ASSERT_NE(th, nullptr);
+    ASSERT_NE(drain.th, nullptr);
 
     EXPECT_EQ(bfifo_push_all(&f_, in.data(), kTotal), kTotal);
 
@@ -278,7 +292,7 @@ int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);
 
     if (osKernelInitialize() != osOK) {
-        std::fprintf(stderr, "osKernelInitialize() failed\n");
+        (void)std::fprintf(stderr, "osKernelInitialize() failed\n");
         return 2;
     }
 
@@ -287,7 +301,7 @@ int main(int argc, char **argv) {
     attr.stack_size = 65536;
     attr.priority = osPriorityNormal;
     if (osThreadNew(test_main, nullptr, &attr) == nullptr) {
-        std::fprintf(stderr, "could not create the test thread\n");
+        (void)std::fprintf(stderr, "could not create the test thread\n");
         return 2;
     }
 
