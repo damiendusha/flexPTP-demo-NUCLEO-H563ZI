@@ -1,4 +1,4 @@
-From 2c404921dd45b70d91af5992ff9f74976a21f9ca Mon Sep 17 00:00:00 2001
+From da3259231f002cc8bdf247e6d8595983353338f3 Mon Sep 17 00:00:00 2001
 From: Damien Dusha <Damien Dusha>
 Date: Sat, 28 Nov 2026 20:20:14 +1000
 Subject: [PATCH] CLI: remove commands by their handles, last registered first

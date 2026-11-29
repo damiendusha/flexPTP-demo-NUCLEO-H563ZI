@@ -1,4 +1,4 @@
-From ff75c09dc95f3538b2a5bb05d04bc3de437177c6 Mon Sep 17 00:00:00 2001
+From 57c6234dfb96903177bc48270c4787996ebfd7d4 Mon Sep 17 00:00:00 2001
 From: Damien Dusha <Damien Dusha>
 Date: Sat, 28 Nov 2026 16:05:17 +1000
 Subject: [PATCH] Timestamps: shift and byte-swap in unsigned types
@@ -20,13 +20,13 @@ bit, which is undefined behaviour, in two places:
 
 GCC happens to produce the expected bytes, which is why nothing has ever
 looked wrong on the wire. But the compiler is entitled not to, and UBSan
-reports all three on the host:
+reports all three on the host, here on fe4b071 itself:
 
-  msg_utils.c:214:28: runtime error: left shift of 968000000 by 8
+  msg_utils.c:173:28: runtime error: left shift of 999999999 by 8
                       places cannot be represented in type 'int'
-  msg_utils.c:245:42: runtime error: left shift of 246377198714880 by 16
+  msg_utils.c:204:42: runtime error: left shift of 246377198714880 by 16
                       places cannot be represented in type 'long int'
-  msg_utils.c:246:23: runtime error: left shift of 216003845 by 8
+  msg_utils.c:205:23: runtime error: left shift of 16777216 by 8
                       places cannot be represented in type 'int'
 
 FLEXPTP_htonl() now converts to uint32_t before it shifts, and the
