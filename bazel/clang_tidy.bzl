@@ -5,8 +5,7 @@ The LLVM release is 1.9 GB and unpacks to 12 GB, nearly all of it tools this pro
 which links nothing of LLVM's dynamically, and clang's builtin headers (stddef.h, stdint.h,
 arm_acle.h), which it finds at ../lib/clang/<major>/include beside itself. This unpacks those two,
 about 200 MB, from the same tarball and checksum toolchains_llvm pins for the release. Phase 4 of
-docs/static_analysis_plan.md. Phase 6's MSan toolchain, //bazel:llvm_msan.bzl, unpacks a larger
-part of the same tarball, for toolchains_llvm.
+docs/static_analysis_plan.md.
 """
 
 def _clang_tidy_release_impl(rctx):

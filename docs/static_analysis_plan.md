@@ -601,49 +601,53 @@ first-party unit, through a branch, is reported with its origin. The job gates o
 (`--run_under=valgrind`) for that part, and `-ftrivial-auto-var-init=pattern`, which makes
 uninitialised stack reads deterministic so existing assertions trip over them.
 
-*Done, 2026-11-29*, with two changes to the above, each decided when measured (§5, decisions 8
-and 9):
+*Done, 2026-11-29; its toolchain replaced on 2026-11-30.*
 
-- **The LLVM distribution is trimmed.** `toolchains_llvm` would unpack the whole 1.9 GB release,
-  12.1 GB of it. [`//bazel:llvm_msan.bzl`](../bazel/llvm_msan.bzl) unpacks the 1.3 GB a C/C++
-  toolchain needs, from the same tarball and checksum clang-tidy's already uses, and hands it to
-  `toolchains_llvm` as its `toolchain_root`. The BUILD file there is `toolchains_llvm`'s own
-  template, read from the module. The 1.3 GB includes `clang-tidy`, `clangd`, `clang-format` and
-  `llvm-cov`, because the generated toolchain lists them among every action's inputs.
-- **The instrumented libc++ is built at fetch time, not published.** Built once, the recipe took
-  29 s on 8 cores, which made hosting an archive -- an outward-facing step on every LLVM bump, and
-  an archive compiled against its publisher's glibc headers -- the dearer option. The same
-  repository rule downloads the release's source, which is pinned to the sha256 that LLVM's release
-  attestation for it names. It builds libc++, libc++abi and libunwind into `libcxx-msan/`, where
-  `toolchains_llvm`'s `msan` feature looks, and replaces libunwind with the distribution's
-  uninstrumented one, as `toolchains_llvm` says to. Host `cmake` and `ninja` are needed for that
-  fetch, and the CI image has both. libc++ 22 also needs LLVM libc's `shared/` headers from the
-  source.
-- **The release's `lld` is not used.** It is linked against `libxml2.so.2` and ICU 74, which a
-  fresh ubuntu-26.04 -- CI's image -- no longer has. CI found this; this machine had both left over
-  from an older release. So the toolchain links with mold 3.0.0, from `toolchains_llvm`'s own
-  catalogue and pinned by checksum, which needs only glibc. The libc++ build links only for CMake's
-  checks, because its products are archives, and uses the host's `ld`.
+**First, `toolchains_llvm`, as planned**, on a distribution of this project's own (§5, decisions 8
+and 9). It used 1.3 GB unpacked from the 1.9 GB release, and a libc++ instrumented at fetch time
+with the host's `cmake` and `ninja`. It also used mold in place of the release's `lld`: `lld` is
+linked against `libxml2.so.2` and ICU 74, which CI's ubuntu-26.04 no longer has, and it would not
+start there. This machine had both left over from an older release, so only CI showed it. That
+setup worked, and was green on CI. It was also a 170-line repository rule to keep in step with
+`toolchains_llvm`'s BUILD template, and three things the host had to supply.
 
-`--config=msan` registers the toolchain through `--extra_toolchains` and enables `--features=msan`.
-It matches x86-64 Linux only, so the board's build still resolves to the ARM GCC: all twelve
-firmware images are byte-identical, built normally or under `--config=msan`. clang rejects
-`-fanalyzer`, so `HOST_ANALYZER` moved to `lib/host_analyzer.bzl` with a clang case, and replaced
-the four literal `-fanalyzer` options. [`tools/sanitizers/msan.sh`](../tools/sanitizers/msan.sh)
-runs the C/C++ tests, for the reason `--config=asan` runs only those. It keeps line tables: fastbuild
-compiles without them and links with `-Wl,-S`. It also points MSan at the toolchain's
-`llvm-symbolizer`, whose path is in the output base. A CI job runs it.
+**Then hermetic-llvm** ([`llvm`](https://github.com/hermeticbuild/hermetic-llvm) 0.8.27 on BCR),
+measured in a scratch workspace and then here (§5, decision 10):
+
+- **No host dependencies.** Its LLVM is one statically linked binary, a 37 MB download,
+  checksummed and attested, so there is no host library to be missing and no host tool needed at
+  fetch.
+- **libc++ instrumented as part of the build.** It builds libc++, compiler-rt and glibc's link
+  stubs from source for each sanitizer setting, so under `--@llvm//config:msan` libc++ is built
+  with MSan. Its own tests assert that the standard library raises no false positives.
+- **Confined to `--config=msan`.** That configuration registers two of its 676 toolchains, the
+  x86-64 Linux compiler and its runtimes, and sets `--@llvm//config:msan`. That setting
+  instruments the target configuration only; `host_msan`, which is not set, would instrument the
+  build tools too.
+- **Origins and line tables come from the script.** Neither is a setting of its, so
+  [`tools/sanitizers/msan.sh`](../tools/sanitizers/msan.sh) passes
+  `-fsanitize-memory-track-origins` and `-gline-tables-only` as `--copt`, which also reach the
+  runtimes, with `--strip=never`. It points MSan at the toolchain's own
+  `@llvm//tools:llvm-symbolizer`.
+- **The cost is time, once.** The first build compiles its runtimes from source: 6 min 34 s for
+  the whole suite on 8 cores, against 1 min 36 s before, and cached like any action after that.
+  The module graph also grows from 50 to 55 modules
+  ([bazel_decisions.md §2.4](bazel_decisions.md#24-the-static-analysis-modules-d2-amended)).
+
+clang rejects `-fanalyzer`, so `HOST_ANALYZER` moved to `lib/host_analyzer.bzl` with a clang case,
+and replaced the four literal `-fanalyzer` options. Both toolchains match x86-64 Linux only, so the
+board's build still resolves to the ARM GCC: all twelve firmware images are byte-identical, built
+normally or under `--config=msan`, both before and after the switch. The script runs the C/C++
+tests only, for the reason `--config=asan` does, and a CI job runs the script.
 
 **All 20 C/C++ tests pass under it, with no reports.** That includes the risks named above. Real
 ThreadX on pthreads, the FreeRTOS POSIX port and its guard-page heap, and the `MAP_32BIT` arena
-with `-no-pie` all run unchanged. From nothing -- a fresh clone and output base, with only the
-downloads cached -- the script unpacks clang, builds the libc++, compiles the suite and runs it in
-1 min 36 s on 8 cores.
+with `-no-pie` all run unchanged, as they did under the first toolchain.
 
 **Probes**, each reverted:
 - An uninitialised `bool`, decided by a branch in `eth_link_state_update()`, fails
-  `eth_link_state_test`. MSan names the test, and gives the origin as "an allocation of
-  'first_poll' in the stack frame".
+  `eth_link_state_test`. MSan gives the use at `eth_link_state.cpp:30:16`, and the origin as "an
+  allocation of 'first_poll' in the stack frame", at `:6:5`.
 - An uninitialised size in `bfifo_read()` fails `test_blocking_fifo`, which runs on the ThreadX
   host port. The report gives `blocking_fifo.c:193:25` for the use and `:186:5` for the
   declaration.
@@ -787,6 +791,14 @@ Asked and answered on 2026-11-29, in Phase 6, once each option had been measured
 9. **The instrumented libc++ is built when the toolchain is fetched**, from LLVM's pinned source,
    about 30 s, rather than published as a release asset here. Nothing is published, and the
    library is built against each machine's own glibc. The cost is host `cmake` and `ninja`.
+
+Asked and answered on 2026-11-30, after a spike:
+
+10. **hermetic-llvm replaces that toolchain** for `--config=msan`. It is a statically linked LLVM
+    that builds an MSan-instrumented libc++ itself, and it removes the trimmed distribution, the
+    fetch-time libc++ build, its `cmake` and `ninja`, and the mold workaround. Decisions 8 and 9
+    had already been taken, measured and merged. Each of the probes and checks above was repeated
+    after the switch.
 
 ## 6. What stays uncovered
 

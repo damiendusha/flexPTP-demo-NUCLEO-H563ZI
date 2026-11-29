@@ -123,8 +123,8 @@ bazel test //tools/ci:cxx_rules_test
 The same tests under ASan, LSan and UBSan, and again under MemorySanitizer; and clang-tidy and
 cppcheck over first-party code, as the board builds it and then as the host does. The first lint
 run fetches an LLVM release, 1.9 GB, of which it keeps 190 MB, and builds cppcheck from source. The
-first MSan run unpacks 1.3 GB of the same release, for clang, and builds an instrumented libc++,
-which needs `cmake` and `ninja`:
+first MSan run builds its toolchain's runtimes from source, an instrumented libc++ among them,
+which takes several minutes:
 
 ```bash
 bazel test --config=asan $(bazel query 'kind(cc_test, //...)')

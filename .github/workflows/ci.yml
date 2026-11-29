@@ -140,11 +140,10 @@ jobs:
 
   # The C/C++ tests once more, under MemorySanitizer (--config=msan in .bazelrc): an uninitialised
   # value that decides a branch, an address or a system call fails the test, with where it was
-  # created. GCC has none, so this compiles the host build with clang, from a trimmed LLVM release
-  # with a libc++ instrumented to match, built when the toolchain is first fetched
-  # (//bazel:llvm_msan.bzl; it needs the image's cmake and ninja). Its own job and cache, for the
-  # reasons the sanitizers job has its own, and because nothing else fetches that toolchain. See
-  # docs/static_analysis_plan.md, phase 6.
+  # created. GCC has none, so this compiles the host build with clang, hermetic-llvm's, which
+  # builds libc++ and the other runtimes from source with MSan -- several minutes on a cold cache,
+  # cached after that. Its own job and cache, for the reasons the sanitizers job has its own, and
+  # because nothing else uses that toolchain. See docs/static_analysis_plan.md, phase 6.
   msan:
     name: MemorySanitizer
     runs-on: ubuntu-latest

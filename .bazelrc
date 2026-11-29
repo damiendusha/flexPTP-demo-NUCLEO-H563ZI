@@ -44,16 +44,18 @@ test:asan --test_env=UBSAN_OPTIONS=print_stacktrace=1
 build:asan --per_file_copt=.*@-fno-analyzer
 
 # MemorySanitizer: uninitialised reads, at run time -- phase 6 of docs/static_analysis_plan.md.
-# GCC has none, so this configuration alone compiles the host build with clang: toolchains_llvm's,
-# given the trimmed LLVM and the instrumented libc++ of //bazel:llvm_msan.bzl. Its msan feature
-# swaps libc++ for the instrumented one and tracks origins. The firmware is untouched: that
-# toolchain is for x86-64 Linux, so the board's build still resolves to the ARM GCC. Build tools
-# get clang too, without MSan: features do not reach the exec configuration.
+# GCC has none, so this configuration alone compiles the host build with clang: hermetic-llvm's
+# (the `llvm` module), which builds libc++ and the other runtimes from source with MSan when it is
+# on, so the C++ standard library is instrumented too. The two toolchains registered are its
+# x86-64 Linux compiler and the runtimes it builds; nothing else of the module's 676 is, so the
+# board's build still resolves to the ARM GCC. --@llvm//config:msan instruments the target
+# configuration only; its host_msan, which this does not set, would instrument the build tools.
 #
 # Run through tools/sanitizers/msan.sh, which names the C/C++ tests, as --config=asan's job does,
-# and points MSan at llvm-symbolizer, whose path .bazelrc cannot know.
-build:msan --extra_toolchains=@llvm_msan//:cc-toolchain-x86_64-linux
-build:msan --features=msan
+# and adds what this cannot: origins and line tables, as --copt (which would reach the ARM
+# compiler from here), and the toolchain's llvm-symbolizer, whose path .bazelrc cannot know.
+build:msan --extra_toolchains=@llvm//toolchain:linux_x86_64_to_linux_x86_64,@llvm//toolchain:cc_runtimes_linux
+build:msan --@llvm//config:msan
 
 # clang-tidy and cppcheck over first-party code as the board builds it -- phases 4 and 5 of
 # docs/static_analysis_plan.md. Any finding fails the build. Run through tools/lint/lint.sh,
