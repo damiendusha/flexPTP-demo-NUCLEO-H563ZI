@@ -167,8 +167,8 @@ uint32_t ETHHW_WritePHYRegister(ETH_TypeDef *eth, uint32_t PHYAddr, uint32_t PHY
 /* ---- PTP CAPABILITIES ---- */
 
 typedef enum {
-    ETHHW_PTP_PPS_OFF = 0,
-    ETHHW_PTP_PPS_1Hz = 1,
+    ETHHW_PTP_PPS_OFF = 0, // and so 1 Hz is code 1, 2^n Hz code n + 1: PPSCTRL's encoding
+    ETHHW_PTP_PPS_1Hz,
     ETHHW_PTP_PPS_2Hz,
     ETHHW_PTP_PPS_4Hz,
     ETHHW_PTP_PPS_8Hz,

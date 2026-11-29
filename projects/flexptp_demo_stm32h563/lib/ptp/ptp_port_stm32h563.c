@@ -81,7 +81,14 @@ static void ptphw_set_pps_freq(double freq) {
 
 static int CB_pps(const CliToken_Type *ppArgs, uint8_t argc) {
     if (argc >= 1) {
-        double freq = atof(ppArgs[0]);
+        /* strtod, not atof: atof reads "abc" as 0, and 0 means OFF, so a mistyped frequency
+         * turned the output off without a word. Now it is refused and the output left alone. */
+        char *end = NULL;
+        double freq = strtod(ppArgs[0], &end);
+        if (end == ppArgs[0] || *end != '\0') {
+            MSG("Not a frequency: '%s'\n", ppArgs[0]);
+            return -1;
+        }
         ptphw_set_pps_freq(freq);
     }
 

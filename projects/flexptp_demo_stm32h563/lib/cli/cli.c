@@ -260,7 +260,7 @@ void process_cli_line(char *pLine) {
             matchCnt = 0;
 
             for (k = 0; k < spCliCmds[i].tokCnt && k < tokCnt; k++) {
-                if (strcmp(ppTok[k], spCliCmds[i].ppTok[k])) {
+                if (strcmp(ppTok[k], spCliCmds[i].ppTok[k]) != 0) {
                     break;
                 } else {
                     matchCnt++;
@@ -323,6 +323,9 @@ static void put_onto_cmd_hist_stk(const char *pLine) {
     memmove(sppCmdHistStk[1], sppCmdHistStk[0], sizeof(sppCmdHistStk) - sizeof(sppCmdHistStk[0]));
 
     // copy the new data
+    // Bounded: get_line() stops a line at CLI_LINEBUF_LENGTH characters, and each row holds
+    // CLI_LINEBUF_LENGTH + 1.
+    // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.strcpy)
     strcpy(sppCmdHistStk[0], pLine);
 
     // increase stack level
@@ -439,12 +442,17 @@ static void get_line(char *pStr, size_t *pLen) {
 
                             if (histIdx > -1) {
                                 char *histLine = sppCmdHistStk[histIdx];
+                                // Bounded: a history row holds at most CLI_LINEBUF_LENGTH characters, and
+                                // sLineBuf as many.
+                                // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.strcpy)
                                 strcpy(pStr, histLine); // replace the buffer with the line from the history
                                 MSGraw(histLine); // fetch the line from the history stack
                                 *pLen = strlen(histLine);
                             }
                         }
                     } break;
+                    default: // any other escape sequence is consumed and ignored
+                        break;
                     }
                 }
             }
@@ -480,7 +488,7 @@ static void get_line(char *pStr, size_t *pLen) {
     }
     
     // put line onto history stack if command was not "history"
-    if (strcmp(pStr, CLI_HISTORY_CMD)) {
+    if (strcmp(pStr, CLI_HISTORY_CMD) != 0) {
         put_onto_cmd_hist_stk(pStr);
     } else {
         cli_print_hist_stk(); // print stack and restart processing (don't return from the function)
@@ -561,7 +569,7 @@ int cli_register_command(char *pCmdParsHelp, uint8_t cmdTokCnt,
     for (i = 0; i < (sCliCmdCnt - 1); i++) {
         if (spCliCmds[i].tokCnt == cmdTokCnt) {
             for (t = 0; t < cmdTokCnt; t++) {
-                if (strcmp(spCliCmds[i].ppTok[t], pCmd->ppTok[t])) {
+                if (strcmp(spCliCmds[i].ppTok[t], pCmd->ppTok[t]) != 0) {
                     break;
                 }
             }
@@ -661,18 +669,4 @@ void cli_remove_command_array(int *pCmdHandle) {
         cli_remove_command_locked(pCmdHandle[n]);
     }
     osMutexRelease(modifyMtx);
-}
-
-// -----------------------
-
-bool get_param_value(const CliToken_Type *ppArgs, uint8_t argc,
-                     const char *pKey, char *pVal) {
-    size_t i;
-    for (i = 0; i < argc; i++) {
-        if (!strncmp(ppArgs[i], pKey, strlen(pKey))) {
-            strcpy(pVal, ppArgs[i] + strlen(pKey));
-            return true;
-        }
-    }
-    return false;
 }

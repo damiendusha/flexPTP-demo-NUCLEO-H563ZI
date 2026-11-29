@@ -422,6 +422,7 @@ void ptp_nsd_init(const NsdInitSettings *init) {
        accident; upstream's lwIP driver had the same comparison and lost its shutdown branch
        entirely (finding U9). */
     PtpEndpointTransport ep_tp = PTP_EP_TRANSPORT_NONE;
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): the sentinel, as above
     if ((tp != (PtpTransportType)-1) && (dm != (PtpDelayMechanism)-1) &&
         (ethernet_ip() != NX_NULL)) {
         if (tp == PTP_TP_IPv4) {

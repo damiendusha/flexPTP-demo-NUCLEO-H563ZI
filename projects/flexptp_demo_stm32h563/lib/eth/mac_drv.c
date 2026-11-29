@@ -344,7 +344,7 @@ __attribute__((unused)) static void ETHHW_PrintRingBufStatus(ETH_TypeDef *eth,
         n = eth->DMACRDRLR + 1;
         currentPtr = (ETHHW_DescFull *)eth->DMACCARDR;
         MSG("RX: ");
-    } else if (ringBufId == ETHHW_RINGBUF_TX) {
+    } else { // ETHHW_RINGBUF_TX. An `else if` left `ring` NULL for any other value (clang-tidy)
         ring = (ETHHW_DescFull *)eth->DMACTDLAR;
         n = eth->DMACTDRLR + 1;
         currentPtr = (ETHHW_DescFull *)eth->DMACCATDR;

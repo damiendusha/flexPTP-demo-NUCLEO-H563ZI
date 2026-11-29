@@ -666,6 +666,7 @@ VOID nx_h563_eth_driver(NX_IP_DRIVER *request) {
         drv_send(request);
         break;
 
+    // NOLINTNEXTLINE(bugprone-branch-clone): requests that need nothing, each with its own reason
     case NX_LINK_MULTICAST_JOIN:
     case NX_LINK_MULTICAST_LEAVE:
         /* Nothing to program. mac_drv.c sets MACPFR.PM -- pass all multicast -- so every

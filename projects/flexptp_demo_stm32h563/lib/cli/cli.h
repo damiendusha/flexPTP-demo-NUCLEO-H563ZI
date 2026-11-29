@@ -24,7 +24,6 @@ void cli_remove_command_array(int * pCmdHandle); // remove bunch of commands, te
 
 void cli_print_hist_stk(); // print CLI history stack
 
-bool get_param_value(const CliToken_Type *ppArgs, uint8_t argc, const char * pKey, char * pVal); // get parameter value from a list of tokens
 
 #define CMD_FUNCTION(name) int (name) (const CliToken_Type * ppArgs, uint8_t argc)
 

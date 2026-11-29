@@ -94,9 +94,9 @@ void MSG(const char *format, ...) {
 
     va_list vaArgP;
     va_start(vaArgP, format);
-    uint32_t lineLen = vembfmt(lineBuf, STDIO_OUTPUT_LINEBUF_LEN, format, vaArgP);
+    (void)vembfmt(lineBuf, STDIO_OUTPUT_LINEBUF_LEN, format, vaArgP); // the length is re-measured below
     va_end(vaArgP);
-    lineLen = insert_carriage_return(lineBuf, STDIO_OUTPUT_LINEBUF_LEN); // insert carriage returns
+    uint32_t lineLen = insert_carriage_return(lineBuf, STDIO_OUTPUT_LINEBUF_LEN); // insert carriage returns
     if (lineLen > 0) {
         serial_io_write(lineBuf, lineLen); // send line to the CDC
     }
