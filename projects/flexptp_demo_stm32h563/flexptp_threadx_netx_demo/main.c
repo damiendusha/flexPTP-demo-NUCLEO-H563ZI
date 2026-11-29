@@ -536,10 +536,14 @@ void fault_report(const uint32_t *frame, const char *name) {
             "  b     fault_report               \n");   \
     }
 
+/* Assembler, deliberately: the frame pointer must be read from the right stack before the
+ * compiler can touch it, which C cannot express. */
+// NOLINTBEGIN(portability-no-assembler)
 FAULT_HANDLER(HardFault_Handler, "fault_name_hard")
 FAULT_HANDLER(MemManage_Handler, "fault_name_mem")
 FAULT_HANDLER(BusFault_Handler, "fault_name_bus")
 FAULT_HANDLER(UsageFault_Handler, "fault_name_usage")
+// NOLINTEND(portability-no-assembler)
 
 const char fault_name_hard[] = "HardFault";
 const char fault_name_mem[] = "MemManage fault";

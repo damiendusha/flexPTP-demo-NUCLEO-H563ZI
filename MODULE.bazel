@@ -68,23 +68,14 @@ single_version_override(
     version = "2.20.0",
 )
 
-# The clang-tidy itself: LLVM 22.1.8's, unpacked to just the binary and clang's builtin headers
-# (//bazel:clang_tidy.bzl says why). The checksum is the one toolchains_llvm 1.13.0 pins for this
-# release's Linux x86-64 tarball.
-clang_tidy_release = use_repo_rule("//bazel:clang_tidy.bzl", "clang_tidy_release")
-
-clang_tidy_release(
-    name = "clang_tidy_release",
-    dev_dependency = True,
-    sha256 = "df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384",
-    version = "22.1.8",
-)
-
 # MemorySanitizer, phase 6: GCC has none, so --config=msan alone compiles the host build with
 # clang -- hermetic-llvm's, from BCR as `llvm`. Its LLVM is one statically linked binary (37 MB,
 # no host libraries), and it builds the C++ runtimes from source for each sanitizer setting, so
 # under MSan libc++ is instrumented too, which no LLVM release ships. Only --config=msan
 # registers its toolchain, so nothing else uses it. It needs rules_cc 0.2.25, declared above.
+#
+# Its clang-tidy is also the lint's (//tools/lint), which used to unpack it from the 1.9 GB LLVM
+# release: one LLVM for both, and nothing of that size downloaded.
 bazel_dep(name = "llvm", version = "0.8.27", dev_dependency = True)
 
 # ---------------------------------------------------------------------------

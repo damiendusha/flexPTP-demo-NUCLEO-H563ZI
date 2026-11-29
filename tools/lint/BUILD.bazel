@@ -1,11 +1,18 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 
-# clang-tidy from the pinned LLVM release: //bazel:clang_tidy.bzl and MODULE.bazel.
+# clang-tidy from hermetic-llvm, the toolchain --config=msan uses (MODULE.bazel). Its LLVM is one
+# multi-call binary that every tool is a symlink to, and that picks the tool from the name it was
+# run by: so the name here is clang-tidy, not the target's clang_tidy. It reads clang's builtin
+# headers (stddef.h, stdint.h, arm_acle.h) from beside the binary it resolves to, not from a flag;
+# they are its data, so they are inputs to every lint action rather than files it happens to find.
+# Data and not the aspects' deps: both select on the platform the binary runs on, and only the tool
+# is built for it -- the board's targets are built for the board.
 native_binary(
     name = "clang_tidy",
-    src = "@clang_tidy_release//:bin/clang-tidy",
-    out = "clang_tidy",
-    # Built only when the lint runs: `bazel test //...` would otherwise fetch the LLVM release.
+    src = "@llvm//tools:clang-tidy",
+    out = "clang-tidy",
+    data = ["@llvm//:builtin_resource_dir"],
+    # Built only when the lint runs.
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )

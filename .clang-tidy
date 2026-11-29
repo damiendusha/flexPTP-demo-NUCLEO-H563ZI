@@ -27,6 +27,13 @@
 #   performance-enum-size                         an enum's size is its ABI here, shared with C
 #
 # A deliberate exception is NOLINT(check) on its line, with the reason.
+#
+# Tuned, and why:
+#   bugprone-signed-bitwise, ignoring positive literals  a mask such as `x & 0xFF` is signed only
+#                                                 because C types the literal int, and harmless; a
+#                                                 signed variable or a signed shift result (1 << n)
+#                                                 in a bitwise operation is what the check is for.
+#                                                 New in clang-tidy 23, adopted on 2026-11-30.
 Checks: >
   -*,
   clang-analyzer-*,
@@ -53,3 +60,5 @@ Checks: >
 WarningsAsErrors: '*'
 # Vendored headers report through macros our code expands; they are not ours to fix.
 ExcludeHeaderFilterRegex: '(^|/)(external|third_party)/'
+CheckOptions:
+  bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true

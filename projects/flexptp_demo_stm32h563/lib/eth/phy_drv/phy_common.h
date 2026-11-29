@@ -33,7 +33,7 @@ typedef struct {
 #define EPHY_MDIO_MAX_ADDR (31)
 #define EPHY_MDIO_BAD_ADDR (EPHY_MDIO_MAX_ADDR + 1)
 
-#define EPHY_BIT(n) ((uint16_t)(1 << (n)))
+#define EPHY_BIT(n) (1U << (unsigned)(n))
 
 #define EPHY_BCR ((uint16_t)0x0000) /*!< Transceiver Basic Control Register   */
 

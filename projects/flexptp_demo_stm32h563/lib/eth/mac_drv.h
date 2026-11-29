@@ -4,10 +4,10 @@
 #include <stdbool.h>
 #include <stm32h5xx.h>
 
-#define MODEINIT_HALF_DUPLEX (0)
-#define MODEINIT_FULL_DUPLEX (1 << 8)
-#define MODEINIT_SPEED_10MBPS (0)
-#define MODEINIT_SPEED_100MBPS (1)
+#define MODEINIT_HALF_DUPLEX (0U)
+#define MODEINIT_FULL_DUPLEX (1U << 8)
+#define MODEINIT_SPEED_10MBPS (0U)
+#define MODEINIT_SPEED_100MBPS (1U)
 
 // MUST BE 4-BYTE ALIGNED!
 typedef struct {

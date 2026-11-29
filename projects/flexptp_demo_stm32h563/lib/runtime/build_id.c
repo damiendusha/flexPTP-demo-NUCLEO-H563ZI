@@ -52,7 +52,7 @@ void report_build_id(void) {
            emitted by hand. A build ID printed with the leading zeros missing is not the build
            ID. Same family as F60/F66. */
         static const char hex[] = "0123456789abcdef";
-        MSGchar(hex[(p[offset + i] >> 4) & 0xFU]);
+        MSGchar(hex[((unsigned)p[offset + i] >> 4U) & 0xFU]);
         MSGchar(hex[p[offset + i] & 0xFU]);
     }
     MSG("\n");

@@ -516,7 +516,7 @@ uint32_t ETHHW_setupPHY(ETH_TypeDef *eth) {
 
     // construct IDs
     phyId.OUI = (id2 >> 10) | (id1 << 6);
-    phyId.model = (id2 >> 4) & (0x3F);
+    phyId.model = (id2 >> 4) & 0x3FU;
     phyId.revision = id2 & 0x0F;
 
     // populate management functions based on PHYID

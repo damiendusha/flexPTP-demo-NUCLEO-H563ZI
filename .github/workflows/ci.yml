@@ -168,9 +168,8 @@ jobs:
   # misc, portability and performance families; cppcheck its own engine, now with the HAL and the
   # kernels' headers in view. Every finding fails the job (.clang-tidy says which checks are off,
   # and why; tools/lint/linters.bzl does for cppcheck). Phases 4 and 5 of
-  # docs/static_analysis_plan.md. Its own job and cache: it fetches an LLVM release that nothing
-  # else needs, 1.9 GB of which it unpacks the 190 MB clang-tidy uses (//bazel:clang_tidy.bzl), and
-  # builds cppcheck from source.
+  # docs/static_analysis_plan.md. Its own job and cache: it builds cppcheck from source, and its
+  # clang-tidy is hermetic-llvm's, the toolchain the MemorySanitizer job compiles with.
   #
   # This replaced the job that ran cppcheck from apt over each directory, without the HAL or the
   # kernels, which needed a symlink to recreate Bazel's include prefix, a forced FreeRTOSConfig.h,

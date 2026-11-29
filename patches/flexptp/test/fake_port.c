@@ -75,7 +75,7 @@ void ptp_nsd_igmp_join_leave(bool join) { (void)join; }
 void ptp_nsd_transmit_msg(RawPtpMessage *pMsg, uint32_t uid) {
     const unsigned mt = pMsg->data[0] & 0x0F;
     g_fake.tx_by_type[mt]++;
-    g_fake.last_tx_seq[mt] = (uint16_t)((pMsg->data[30] << 8) | pMsg->data[31]);
+    g_fake.last_tx_seq[mt] = (uint16_t)(((unsigned)pMsg->data[30] << 8) | pMsg->data[31]);
     TimestampU t;
     fake_get_time(&t);
     ptp_transmit_timestamp_cb(uid, (uint32_t)t.sec, t.nanosec);

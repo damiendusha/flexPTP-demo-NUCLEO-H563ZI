@@ -44,7 +44,6 @@ clang_tidy_target = lint_clang_tidy_aspect(
     lint_target_headers = True,
     angle_includes_are_system = True,
     args = _ARM_ARGS,
-    deps = [Label("@clang_tidy_release//:resource_headers")],
 )
 
 # cppcheck on the same targets, with BCR's cppcheck (patches/cppcheck). Each target's include
@@ -81,7 +80,6 @@ clang_tidy_host = lint_clang_tidy_aspect(
     global_config = [Label("//:.clang-tidy")],
     lint_target_headers = True,
     angle_includes_are_system = True,
-    deps = [Label("@clang_tidy_release//:resource_headers")],
     rule_kinds = ["cc_library", "cc_binary", "cc_test"],
     # Less what GoogleTest's own idioms trip, appended to .clang-tidy's list by clang-tidy itself:
     # every TEST() registers through a static whose constructor may throw (cert-err58-cpp and its

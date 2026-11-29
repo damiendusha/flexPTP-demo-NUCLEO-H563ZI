@@ -302,9 +302,9 @@ static void drv_initialize(NX_IP_DRIVER *request) {
      * in. Getting the split wrong produces a MAC that looks plausible in a debugger and is
      * wrong on the wire, so it is written out explicitly rather than memcpy'd. */
     drv_interface->nx_interface_physical_address_msw =
-        (ULONG)((opts.mac[0] << 8) | opts.mac[1]);
+        ((ULONG)opts.mac[0] << 8) | (ULONG)opts.mac[1];
     drv_interface->nx_interface_physical_address_lsw =
-        (ULONG)((opts.mac[2] << 24) | (opts.mac[3] << 16) | (opts.mac[4] << 8) | opts.mac[5]);
+        ((ULONG)opts.mac[2] << 24) | ((ULONG)opts.mac[3] << 16) | ((ULONG)opts.mac[4] << 8) | (ULONG)opts.mac[5];
 
     /* Declare the MAC's checksum offload, and the PTP timestamp capability.
      *
@@ -324,7 +324,7 @@ static void drv_initialize(NX_IP_DRIVER *request) {
      * IGMP (IP protocol 2), so NetX Duo must keep computing that one itself. Claiming it
      * would break exactly the multicast joins PTP depends on. */
     drv_interface->nx_interface_capability_flag =
-        NX_INTERFACE_CAPABILITY_IPV4_TX_CHECKSUM | NX_INTERFACE_CAPABILITY_IPV4_RX_CHECKSUM |
+        (ULONG)NX_INTERFACE_CAPABILITY_IPV4_TX_CHECKSUM | NX_INTERFACE_CAPABILITY_IPV4_RX_CHECKSUM |
         NX_INTERFACE_CAPABILITY_UDP_TX_CHECKSUM | NX_INTERFACE_CAPABILITY_UDP_RX_CHECKSUM |
         NX_INTERFACE_CAPABILITY_TCP_TX_CHECKSUM | NX_INTERFACE_CAPABILITY_TCP_RX_CHECKSUM |
         NX_INTERFACE_CAPABILITY_ICMPV4_TX_CHECKSUM | NX_INTERFACE_CAPABILITY_ICMPV4_RX_CHECKSUM |

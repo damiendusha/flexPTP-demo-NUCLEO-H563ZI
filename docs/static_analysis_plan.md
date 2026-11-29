@@ -491,6 +491,30 @@ a first-party file, fail `tools/lint/clang_tidy.sh`. The CI job is **Lint (clang
 0.65.0. And it depends on `aspect_tools_telemetry`, which POSTs usage reports to Aspect on fetch by
 default; `.bazelrc` sets `DO_NOT_TRACK`, and the report it lays down is `{}`.
 
+*Amended 2026-11-30: clang-tidy is now hermetic-llvm's, LLVM 23.1.2* (§5, decisions 11 and 12),
+the binary Phase 6's MSan toolchain already is, so the 1.9 GB release is no longer downloaded and
+`//bazel:clang_tidy.bzl` is gone. Its clang's builtin headers are the tool's data, as they were.
+`.clang-tidy`'s families brought four checks new since 22.1.8, and one header it no longer has:
+
+- **`bugprone-signed-bitwise`**, 150 sites on the board's build and 28 on the host's, adopted with
+  `IgnorePositiveIntegerLiterals` so that a mask such as `x & 0xFF` is not one. That left 86, fixed
+  by making the operands unsigned. Most came through macros: `EPHY_BIT`, which cast to `uint16_t`
+  and so was promoted to `int` again, and the `MODEINIT_*`, `ETH_PTP_PPS_*`, `CEIL_TO_4` and
+  unique-ID macros. One was undefined behaviour: the NetX Duo driver built the MAC address with
+  `opts.mac[2] << 24`, a `uint8_t` promoted to `int`, which overflows for any byte of `0x80` or
+  more. The release images are byte-identical; the debug images' Ethernet initialisation compiles
+  differently at `-Og`.
+- **`portability-no-assembler`**, the eight naked fault handlers, which must read the stacked frame
+  before the compiler touches the stack. Adopted, with those exempted by
+  `NOLINTBEGIN`/`NOLINTEND` and the reason, so any other inline assembly has to justify itself.
+- **`clang-analyzer-security.ArrayBound`**, newly out of alpha: the CLI test's capture buffer
+  clamped its write with a length that other files may set, so a bad length would wrap the
+  subtraction and run past the end. It now checks the length first.
+- **`misc-explicit-constructor`**: the Ethernet model's constructor is `explicit`.
+- **No `<sanitizer/asan_interface.h>`**: hermetic-llvm's resource directory has clang's builtin
+  headers but not compiler-rt's. `host_arena.c` includes it under ASan only, where the compiler
+  must supply it, and otherwise defines the two macros as the header would.
+
 ### Phase 5 — cppcheck, as a Bazel aspect, with the real headers
 
 **What.** `aspect_rules_lint`'s cppcheck aspect, with the cppcheck from BCR's `cppcheck` module
@@ -799,6 +823,14 @@ Asked and answered on 2026-11-30, after a spike:
     fetch-time libc++ build, its `cmake` and `ninja`, and the mold workaround. Decisions 8 and 9
     had already been taken, measured and merged. Each of the probes and checks above was repeated
     after the switch.
+
+Asked and answered on 2026-11-30, after Phase 6:
+
+11. **clang-tidy is hermetic-llvm's too**, LLVM 23.1.2: one LLVM for both, and the 1.9 GB release
+    no longer downloaded. The checks it adds are taken as Phase 4 took its own, one by one.
+12. **Of those, `bugprone-signed-bitwise` is adopted ignoring positive literals**, with its 86 sites
+    fixed rather than suppressed, and **`portability-no-assembler` is adopted** with the fault
+    handlers exempted.
 
 ## 6. What stays uncovered
 

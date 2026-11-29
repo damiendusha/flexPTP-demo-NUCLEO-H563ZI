@@ -322,9 +322,10 @@ anticipate:
   could not find its configuration, and once it could, it ran 3 of its 25 checks. `aspect_rules_lint`
   carries one too (`patches/aspect_rules_lint`): its cppcheck aspect passed no defines, and its
   clang-tidy aspect passed GCC's `-fanalyzer` through to clang.
-- **The clang-tidy is not a module.** It is LLVM 22.1.8's, from the release tarball, checked against
-  the sha256 that `toolchains_llvm` 1.13.0 pins for it, unpacked to the binary and clang's builtin
-  headers by `//bazel:clang_tidy.bzl`: 190 MB where `toolchains_llvm` unpacks 12 GB.
+- **The clang-tidy is hermetic-llvm's** (`llvm`, below): LLVM 23.1.2's, the same binary the MSan
+  toolchain is. Until 2026-11-30 it was LLVM 22.1.8's, unpacked by a repository rule of this
+  project's own (`//bazel:clang_tidy.bzl`, deleted) to the binary and clang's builtin headers, 190 MB
+  of the 1.9 GB release, where `toolchains_llvm` would have unpacked 12 GB.
 - **`llvm` 0.8.27** ([hermetic-llvm](https://github.com/hermeticbuild/hermetic-llvm)), a
   development dependency, for Phase 6: GCC has no MemorySanitizer, so `--config=msan` alone
   compiles the host build with clang, and only that configuration registers the toolchain. Its

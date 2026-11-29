@@ -77,7 +77,7 @@ static void ETHHW_InitClocks() {
     GPIO_InitStructure.Mode = GPIO_MODE_AF_PP;
     GPIO_InitStructure.Pull = GPIO_NOPULL;
     GPIO_InitStructure.Alternate = GPIO_AF11_ETH;
-    GPIO_InitStructure.Pin = GPIO_PIN_1 | GPIO_PIN_2 | GPIO_PIN_7;
+    GPIO_InitStructure.Pin = (uint32_t)GPIO_PIN_1 | GPIO_PIN_2 | GPIO_PIN_7;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStructure);
 
     /* Configure PB15 (ETH_TXD1; this is PB13 on the NUCLEO-H743ZI) */
@@ -85,7 +85,7 @@ static void ETHHW_InitClocks() {
     HAL_GPIO_Init(GPIOB, &GPIO_InitStructure);
 
     /* Configure PC1, PC4 and PC5 */
-    GPIO_InitStructure.Pin = GPIO_PIN_1 | GPIO_PIN_4 | GPIO_PIN_5;
+    GPIO_InitStructure.Pin = (uint32_t)GPIO_PIN_1 | GPIO_PIN_4 | GPIO_PIN_5;
     HAL_GPIO_Init(GPIOC, &GPIO_InitStructure);
 
     /* Configure PG11 and PG13 (PG2/RXER is not brought out on this board) */
@@ -104,7 +104,7 @@ static void ETHHW_InitClocks() {
 }
 
 #ifndef CEIL_TO_4
-#define CEIL_TO_4(x) ((((x) >> 2) + (((x) & 0b11) ? 1 : 0)) << 2)
+#define CEIL_TO_4(x) ((((unsigned)(x) >> 2U) + (((unsigned)(x) & 0b11U) ? 1U : 0U)) << 2U)
 #endif
 
 static void ETHHW_InitPeripheral(ETH_TypeDef *eth, ETHHW_InitOpts *init) {
@@ -164,7 +164,7 @@ static void ETHHW_InitPeripheral(ETH_TypeDef *eth, ETHHW_InitOpts *init) {
     WRITE_REG(eth->MACCR, mode | ETH_MACCR_IPC | ETH_MACCR_CST | ETH_MACCR_ACS);
 
     /* ---- MTL initialization ---- */
-    WRITE_REG(eth->MTLTQOMR, (0b111 << 16) | ETH_MTLTQOMR_TSF | (0b10 << 2)); // transmit store and forward ON and enable transmit queue
+    WRITE_REG(eth->MTLTQOMR, (0b111U << 16) | ETH_MTLTQOMR_TSF | (0b10U << 2)); // transmit store and forward ON and enable transmit queue
     WRITE_REG(eth->MTLRQOMR, ETH_MTLRQOMR_RSF);                               // receive store and forward ON
 
     /* ---- DMA configuration ---- */
@@ -211,9 +211,9 @@ static void ETHHW_InitPeripheral(ETH_TypeDef *eth, ETHHW_InitOpts *init) {
     WRITE_REG(eth->DMACTDTPR, 0);                         // tail pointer WON'T STOP
 
     // set common DMA-related options
-    WRITE_REG(eth->DMACCR, ((dwordSkip & 0b111) << ETH_DMACCR_DSL_Pos));                         // set skip to the size of the extension
+    WRITE_REG(eth->DMACCR, (((uint32_t)dwordSkip & 0b111U) << ETH_DMACCR_DSL_Pos));                        // set skip to the size of the extension
     WRITE_REG(eth->DMACTCR, ETH_DMACTCR_TPBL_32PBL);                                             // 32 beats per DMA transfer (TX) [DO NOT START!]
-    WRITE_REG(eth->DMACRCR, ETH_DMACRCR_RPBL_32PBL | (init->blockSize << ETH_DMACRCR_RBSZ_Pos)); // set beats per DMA transfer to 32 (RX) and write receive buffer size [DO NOT START!]
+    WRITE_REG(eth->DMACRCR, ETH_DMACRCR_RPBL_32PBL | ((uint32_t)init->blockSize << ETH_DMACRCR_RBSZ_Pos)); // set beats per DMA transfer to 32 (RX) and write receive buffer size [DO NOT START!]
 }
 
 static ETHHW_State *ETHHW_GetState(ETH_TypeDef *eth) {
@@ -840,7 +840,7 @@ bool ETHHW_Transmit(ETH_TypeDef *eth, const uint8_t *buf, uint16_t len, uint8_t 
     memset(bd, 0, sizeof(ETHHW_Desc)); // DON'T erase extension
 
     uint32_t opts = 0;
-    if (txOpts & ETHHW_TXOPT_INTERRUPT_ON_COMPLETION) {
+    if (((unsigned)txOpts & (unsigned)ETHHW_TXOPT_INTERRUPT_ON_COMPLETION) != 0U) {
         opts |= ETH_DMATXNDESCRF_IOC;
     }
 
@@ -860,7 +860,7 @@ bool ETHHW_Transmit(ETH_TypeDef *eth, const uint8_t *buf, uint16_t len, uint8_t 
 
     // fill in-descriptor fields
     bd->desc.DES0 = bd->ext.bufAddr;
-    bd->desc.DES2 = opts | (len & 0x3FFF); // {IOC|TTSE} and buffer length truncated to 14-bits
+    bd->desc.DES2 = opts | ((uint32_t)len & 0x3FFFU); // {IOC|TTSE} and buffer length truncated to 14-bits
 
     // payload and descriptor body visible before ownership changes hands (N9)
     __DMB();
@@ -1096,8 +1096,8 @@ uint32_t ETHHW_GetPTPSubsecondIncrement(ETH_TypeDef *eth) {
     return eth->MACSSIR >> 16;
 }
 
-#define ETH_PTP_PPS_NO_INTERRUPT (0b11 << 5)
-#define ETH_PTP_PPS_OUTPUT_MODE_SELECT (1 << 4)
+#define ETH_PTP_PPS_NO_INTERRUPT (0b11U << 5)
+#define ETH_PTP_PPS_OUTPUT_MODE_SELECT (1U << 4)
 
 void ETHHW_SetPTPPPSFreq(ETH_TypeDef *eth, uint32_t freqCode) {
     __IO uint32_t tmpreg = eth->MACPPSCR;
@@ -1111,7 +1111,7 @@ void ETHHW_SetPTPPPSFreq(ETH_TypeDef *eth, uint32_t freqCode) {
  * disabled every other auxiliary channel as a side effect of touching one. Unused by this
  * project, but wrong for whoever enables auxiliary snapshots first. */
 void ETHHW_AuxTimestampCh(ETH_TypeDef *eth, uint8_t ch, bool en) {
-    const uint32_t bit = 1UL << ((ch & 0b11) + 4);
+    const uint32_t bit = 1UL << (((unsigned)ch & 0b11U) + 4U);
     uint32_t tmpreg = eth->MACACR;
 
     if (en) {
@@ -1136,9 +1136,9 @@ uint8_t ETHHW_GetAuxTimestampCnt(ETH_TypeDef *eth) {
     return ((eth->MACTSSR >> 25) & 0b11111);
 }
 
-#define ETH_PTP_PPS_PULSE_TRAIN_START (0b0010)
-#define ETH_PTP_PPS_PULSE_TRAIN_STOP_IMM (0b0101)
-#define ETH_PTP_PPSCMD_MASK (0x0F)
+#define ETH_PTP_PPS_PULSE_TRAIN_START (0b0010U)
+#define ETH_PTP_PPS_PULSE_TRAIN_STOP_IMM (0b0101U)
+#define ETH_PTP_PPSCMD_MASK (0x0FU)
 
 void ETHHW_StartPTPPPSPulseTrain(ETH_TypeDef *eth, uint32_t high_len, uint32_t period) {
     ETHHW_StopPTPPPSPulseTrain(eth);

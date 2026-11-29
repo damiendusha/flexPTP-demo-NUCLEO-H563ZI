@@ -8,17 +8,24 @@
 #include <string.h>
 #include <sys/mman.h>
 
-#include <sanitizer/asan_interface.h>
-
 /* Under AddressSanitizer, a poisoned gap in front of every allocation, and everything not handed
  * out poisoned too. ASan watches malloc(), not mmap(), so without this the whole arena -- every
  * descriptor ring and frame buffer the driver touches -- is one block it cannot see into: a
  * descriptor written past the end of its ring lands in whatever was allocated next, and nothing
  * notices. With it, the access is reported where it happens.
  *
- * Only under ASan: elsewhere the gap is zero and the macros, from the sanitizer header, do
- * nothing, so a plain build lays memory out exactly as before. ASan tracks memory in 8-byte
- * granules, so allocations are 8-aligned at least while it is on. */
+ * Only under ASan: elsewhere the gap is zero and the macros do nothing, so a plain build lays
+ * memory out exactly as before. ASan tracks memory in 8-byte granules, so allocations are 8-aligned
+ * at least while it is on. The sanitizer header only under ASan too, where the compiler must
+ * supply it; elsewhere the two macros are what it would define them as, so a compiler without it
+ * -- the lint's clang-tidy is one -- still reads this file. */
+#if defined(__SANITIZE_ADDRESS__)
+#include <sanitizer/asan_interface.h>
+#else
+#define ASAN_POISON_MEMORY_REGION(addr, size) ((void)(addr), (void)(size))
+#define ASAN_UNPOISON_MEMORY_REGION(addr, size) ((void)(addr), (void)(size))
+#endif
+
 #if defined(__SANITIZE_ADDRESS__)
 #define ARENA_REDZONE 64u
 #define ARENA_MIN_ALIGN 8u

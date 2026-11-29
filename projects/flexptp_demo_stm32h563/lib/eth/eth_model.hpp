@@ -71,7 +71,7 @@ class EthModel {
   public:
     static constexpr std::uint16_t kBufSize = 1528;
 
-    EthModel(std::uint16_t rx_len = 8, std::uint16_t tx_len = 4);
+    explicit EthModel(std::uint16_t rx_len = 8, std::uint16_t tx_len = 4);
 
     /** Deliver a frame to the ring as the DMA would, without a timestamp. */
     void deliver_frame(const std::uint8_t *data, std::uint16_t len);

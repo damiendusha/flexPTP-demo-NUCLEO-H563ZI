@@ -39,9 +39,16 @@ void cli_uut_clear_output(void) {
     cli_uut_output[0] = '\0';
 }
 
+/* Truncates at the buffer, keeping its terminator. The length is a global the tests read and
+ * clear, so it is checked rather than trusted: past the end, the subtraction below would wrap and
+ * the copy run on. clang-tidy's ArrayBound checker found the path. */
 static void cli_uut_append(const char *s, unsigned n) {
-    if ((cli_uut_output_len + n) >= CLI_UUT_CAPTURE_LEN) {
-        n = (CLI_UUT_CAPTURE_LEN - 1U) - cli_uut_output_len;
+    if (cli_uut_output_len > CLI_UUT_CAPTURE_LEN - 1U) {
+        cli_uut_output_len = CLI_UUT_CAPTURE_LEN - 1U;
+    }
+    const unsigned room = (CLI_UUT_CAPTURE_LEN - 1U) - cli_uut_output_len;
+    if (n > room) {
+        n = room;
     }
     memcpy(cli_uut_output + cli_uut_output_len, s, n);
     cli_uut_output_len += n;

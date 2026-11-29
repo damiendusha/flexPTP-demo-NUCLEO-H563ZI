@@ -39,7 +39,7 @@ inline void put32(Bytes &b, uint32_t v) { put16(b, v >> 16); put16(b, v & 0xFFFF
 
 inline Bytes header(const Header &h) {
     Bytes b;
-    b.push_back(static_cast<uint8_t>((h.transport_specific << 4) | (h.type & 0x0F)));
+    b.push_back(static_cast<uint8_t>((static_cast<unsigned>(h.transport_specific) << 4) | (h.type & 0x0FU)));
     b.push_back(h.version);
     put16(b, h.length);
     b.push_back(h.domain);
