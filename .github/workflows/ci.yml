@@ -78,12 +78,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Its own key, not the Build jobs': actions/cache saves a key once, by whichever job finishes
+      # first, and that was always a firmware build. So after every MODULE.bazel change this job
+      # restored a cache that had never held ST's OpenOCD, fetched it afresh and rebuilt it -- the
+      # fetch that once came back without jimtcl (//bazel:openocd.bzl).
       - name: Cache Bazel
         uses: actions/cache@v4
         with:
           path: ~/.cache/bazel
-          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
-          restore-keys: bazel-${{ runner.os }}-
+          key: bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
+          restore-keys: bazel-test-${{ runner.os }}-
 
       # OpenOCD's configure needs these. The default openocd=source mode builds ST's fork, and
       # a runner has no OpenOCD to fall back on -- `=local` FAILS here rather than skipping,
