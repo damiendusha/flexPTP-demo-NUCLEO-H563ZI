@@ -1,0 +1,55 @@
+# clang-tidy for first-party code, as the board builds it: //tools/lint, phase 4 of
+# docs/static_analysis_plan.md. Every enabled check is an error. The editor (clangd) reads this
+# file too, so it and CI agree.
+#
+# Off, and why:
+#   insecureAPI.DeprecatedOrUnsafeBufferHandling  every memcpy and memset: C11 Annex K, which
+#                                                 newlib does not have
+#   core.FixedAddressDereference                  every peripheral register: that is MMIO
+#   optin.performance.Padding                     a layout hint, not a defect
+#   bugprone-easily-swappable-parameters          register-level code is (ptr, uint32_t, uint32_t)
+#   bugprone-reserved-identifier (cert-dcl37-c, cert-dcl51-cpp)
+#                                                 newlib's hooks (_sbrk, _write), the linker
+#                                                 script's symbols (_end): reserved by necessity
+#   bugprone-narrowing-conversions                -Wconversion's ground, rejected in phase 3
+#   bugprone-assignment-in-if-condition           GCC's -Wparentheses already catches the slip; a
+#                                                 parenthesised one is the deliberate form
+#   misc-include-cleaner                          include-what-you-use, against the HAL's and the
+#                                                 kernels' umbrella headers
+#   misc-unused-parameters                        callbacks keep their signatures; -Wunused-parameter
+#                                                 is off for the same reason
+#   misc-use-internal-linkage                     -Wmissing-prototypes' ground; and what assembly
+#                                                 calls (IRQ handlers, the fault reporter) must
+#                                                 stay external
+#   misc-header-include-cycle                     ST's headers include each other on purpose
+#                                                 (stm32h5xx.h and stm32h5xx_hal_def.h), guarded
+#   performance-no-int-to-ptr                     MMIO again: registers are integer addresses
+#   performance-enum-size                         an enum's size is its ABI here, shared with C
+#
+# A deliberate exception is NOLINT(check) on its line, with the reason.
+Checks: >
+  -*,
+  clang-analyzer-*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -clang-analyzer-core.FixedAddressDereference,
+  -clang-analyzer-optin.performance.Padding,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
+  -bugprone-narrowing-conversions,
+  -bugprone-assignment-in-if-condition,
+  cert-*,
+  -cert-dcl37-c,
+  -cert-dcl51-cpp,
+  misc-*,
+  -misc-include-cleaner,
+  -misc-unused-parameters,
+  -misc-use-internal-linkage,
+  -misc-header-include-cycle,
+  portability-*,
+  performance-*,
+  -performance-no-int-to-ptr,
+  -performance-enum-size
+WarningsAsErrors: '*'
+# Vendored headers report through macros our code expands; they are not ours to fix.
+ExcludeHeaderFilterRegex: '(^|/)(external|third_party)/'

@@ -134,6 +134,28 @@ jobs:
           targets=$(bazel query 'kind(cc_test, //...)')
           bazel test --config=asan --test_output=errors $targets
 
+  # clang-tidy over every first-party library the two firmwares link, as the board builds them:
+  # the Clang Static Analyzer -- a second path-sensitive engine beside -fanalyzer -- and the
+  # bugprone, cert, misc, portability and performance families, each enabled check an error
+  # (.clang-tidy says which are off, and why). Phase 4 of docs/static_analysis_plan.md. Its own job
+  # and cache: it fetches an LLVM release that nothing else needs, 1.9 GB of which it unpacks the
+  # 190 MB that clang-tidy uses (//bazel:clang_tidy.bzl).
+  lint:
+    name: Lint (clang-tidy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel
+          key: bazel-lint-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
+          restore-keys: bazel-lint-${{ runner.os }}-
+
+      - name: clang-tidy
+        run: tools/lint/clang_tidy.sh
+
   static-analysis:
     name: Static analysis (${{ matrix.project }})
     runs-on: ubuntu-latest

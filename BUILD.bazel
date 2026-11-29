@@ -1,1 +1,4 @@
 # Root package. Firmware and flash targets arrive in phases 4 and 5.
+
+# The clang-tidy configuration, for the lint aspect in //tools/lint.
+exports_files([".clang-tidy"])

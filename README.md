@@ -120,6 +120,17 @@ bazel test //projects/flexptp_demo_stm32h563/lib:mac_drv_tx_ring_test
 bazel test //tools/ci:cxx_rules_test
 ```
 
+The same tests under ASan, LSan and UBSan, and clang-tidy over the firmwares' own code as the board
+builds it (the first run fetches an LLVM release, 1.9 GB, of which it keeps 190 MB):
+
+```bash
+bazel test --config=asan $(bazel query 'kind(cc_test, //...)')
+tools/lint/clang_tidy.sh
+```
+
+What each covers, and what it does not, is in
+[`docs/static_analysis_plan.md`](docs/static_analysis_plan.md).
+
 > [!IMPORTANT]
 > A green host suite says **nothing** about codegen defects, memory ordering, or anything
 > downstream of the timestamp capture. Two of this port's findings were an optimisation-level

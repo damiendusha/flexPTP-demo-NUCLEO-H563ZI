@@ -43,5 +43,20 @@ test:asan --test_env=UBSAN_OPTIONS=print_stacktrace=1
 # -Wanalyzer-deref-before-check (blocking_fifo.c, cli.c): noise about the instrumentation.
 build:asan --per_file_copt=.*@-fno-analyzer
 
+# clang-tidy over first-party code as the board builds it -- phase 4 of
+# docs/static_analysis_plan.md. Every enabled check (.clang-tidy) fails the build. Run through
+# tools/lint/clang_tidy.sh, which names the targets: every first-party library the firmwares link.
+build:lint --config=target
+build:lint --aspects=//tools/lint:linters.bzl%clang_tidy_target
+build:lint --output_groups=rules_lint_human
+build:lint --@aspect_rules_lint//lint:fail_on_violation
+
+# No usage reports. aspect_rules_lint depends on aspect_tools_telemetry, which by default POSTs a
+# report to telemetry.aspect.build whenever its repository is fetched -- Bazel and module
+# versions, OS, shell, whether this is CI, a hash of the README's first lines -- on every machine
+# and CI runner that builds this. DO_NOT_TRACK is the opt-out it honours; with it set it collects
+# nothing and sends nothing. As a repository environment variable, it reaches the fetch.
+common --repo_env=DO_NOT_TRACK=1
+
 # Keep the lockfile honest: a resolution that would change it is an error, not a silent update.
 common --lockfile_mode=error

@@ -1,7 +1,7 @@
 # Static analysis and sanitizers — a coverage plan
 
-**Status: decided 2026-11-28. Phases 1 and 2 done and merged; phase 3 done 2026-11-29, awaiting
-review before it merges. Phases 4–9 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
+**Status: decided 2026-11-28. Phases 1–3 done and merged; phase 4 done 2026-11-29, awaiting
+review before it merges. Phases 5–9 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
 not committed. The maintainer's decisions are in [§5](#5-decisions-taken) and are folded into the
 phases.
 
@@ -441,6 +441,56 @@ first-party file's host build where one exists.
 **Acceptance.** The CI job is green on the curated set. A NULL dereference and an unchecked
 `snprintf` truncation, each added to a first-party file, are both reported.
 
+*Done, 2026-11-29 -- with two changes from the above, each for a reason found on the way.*
+
+- **The clang-tidy is LLVM 22.1.8's, but not through `toolchains_llvm`.** It works, and it unpacks
+  the whole release: 1.9 GB downloaded, 12 GB on disk, nearly all of it tools this phase does not
+  run, against the 14 GB a standard GitHub runner documents. clang-tidy itself is one statically
+  linked binary plus clang's builtin headers, so `//bazel:clang_tidy.bzl` unpacks those two from
+  the same tarball, checked against the sha256 `toolchains_llvm` 1.13.0 pins for it: 190 MB.
+  Decided 2026-11-29. `toolchains_llvm` arrives in Phase 6, where MSan needs the whole toolchain.
+- **The board's build is what is linted**, which the spike found possible. `rules_lint` hands
+  clang-tidy each target's own flags, less the `-W` ones; what it cannot hand over is what
+  `arm-none-eabi-gcc` knows without being told. Left alone, clang analysed for the host -- the CLI's
+  command struct was reported with 13 bytes of padding, its x86-64 layout, where the board has 5 --
+  against the build machine's `/usr/include`. `tools/lint/linters.bzl` adds `--target=arm-none-eabi`,
+  newlib as `-isystem`, libstdc++ as `-cxx-isystem`, and `-nostdlibinc -nostdinc++`, so clang uses
+  nothing of the machine's and none of its own libc++. The target set is every first-party library
+  the two firmwares link (`tools/lint/clang_tidy.sh`); the in-tree targets that compile vendored code
+  -- flexPTP's half of `flexptp_library`, lwIP's `sys_arch.c`, ARM's CMSIS-RTOS wrapper -- are
+  tagged `no-lint`.
+
+Measured over those 45 sources with the plan's check list: 827 findings, nearly all of three
+kinds that do not fit bare-metal code -- `misc-include-cleaner` (519) against umbrella headers,
+`performance-no-int-to-ptr` (125) and `core.FixedAddressDereference` (19) on every register access,
+and `insecureAPI.DeprecatedOrUnsafeBufferHandling` (55) on every `memcpy`, which wants C11 Annex K.
+`.clang-tidy` turns those off with the rest that duplicate a GCC flag phase 3 already decided
+(`narrowing-conversions` for `-Wconversion`, `use-internal-linkage` for `-Wmissing-prototypes`) or
+that newlib and the linker script force (`reserved-identifier`), each with its reason in the file.
+What remained was fixed:
+
+- **A NULL path** in the descriptor-ring dumper (`mac_drv.c`): an `else if` left `ring` NULL for a
+  ring id that was neither RX nor TX. Debug code, unused today.
+- **A dead store** in `MSG()`: the formatted length, overwritten before it was read.
+- **`get_param_value()`**, in `cli.h`, called by nothing here or in flexPTP, copying a token into a
+  buffer whose size it never learned. Deleted.
+- **`ptp pps abc`** turned the PPS output off: `atof()` reads it as 0. Now `strtod()`, and a
+  frequency that does not parse is refused.
+- Style the gate now holds: `strcmp()` compared with 0, a `switch` with a `default`, an enum
+  initialised first-only.
+
+Three exceptions are `NOLINT(check)` with their reason: two `strcpy()`s bounded by construction,
+the NetX Duo driver's deliberately identical `switch` arms, and the NSD's comparison with flexPTP's
+shutdown sentinel, the enum's own `-1` -- the form U9 taught. Probes: a NULL dereference
+(`clang-analyzer-core.NullDereference`) and an unchecked `snprintf` (`cert-err33-c`), each added to
+a first-party file, fail `tools/lint/clang_tidy.sh`. The CI job is **Lint (clang-tidy)**.
+
+`aspect_rules_lint` brought two costs of its own. Its dependency `rules_buf` pins `rules_go`
+0.42.0, which predates Bazel 9 and registers its toolchains globally, so with it in the graph
+*every* build failed toolchain resolution, firmware included; `MODULE.bazel` overrides it to
+0.65.0. And it depends on `aspect_tools_telemetry`, which POSTs usage reports to Aspect on fetch by
+default; `.bazelrc` sets `DO_NOT_TRACK`, and the report it lays down is `{}`.
+
 ### Phase 5 — cppcheck, as a Bazel aspect, with the real headers
 
 **What.** `aspect_rules_lint`'s cppcheck aspect, with the cppcheck from BCR's `cppcheck` module
@@ -612,3 +662,7 @@ Asked and answered on 2026-11-28.
   UB-shaped subset on the real code generation, not the rest.
 - **Concurrency**: interrupt-versus-thread races are a bench problem, as testing_architecture.md
   already says.
+- **clang-tidy sees the board's build only.** First-party code that exists only on the host -- the
+  Cortex-M33 shims, the Ethernet model, the driver's test rig, the GoogleTest files -- is not
+  linted; `-fanalyzer` and the sanitizers cover it. A second aspect without the ARM arguments would
+  reach it.

@@ -588,6 +588,7 @@ What this exercise taught, each lesson of which changed the code:
 | **Build** (both firmwares × `dbg`, `opt`) | all four images compile and link, with **zero first-party warnings** (`-Werror`); then GCC's `-fanalyzer` over each image's first-party code, also as errors (`--features=analyze`) |
 | **Tests** | `bazel test //...`: layers 1–5, including building ST's OpenOCD from source — a clean clone can flash; then `tools/ci/check_warning_scope.py`: every first-party compile, board and host, is under its warnings and none carries `-w` |
 | **Sanitizers** | the C/C++ tests again under AddressSanitizer, LeakSanitizer and UBSan (`--config=asan`), each fatal on its first report |
+| **Lint** | clang-tidy over every first-party library the two firmwares link, as the board builds them (`tools/lint/clang_tidy.sh`): the Clang Static Analyzer and the `bugprone`, `cert`, `misc`, `portability` and `performance` checks, each enabled check an error |
 | **Static analysis** | `cppcheck` over each firmware's own directory and over the shared `lib/`; GCC's `-fanalyzer` compiles the first-party host code inside **Tests**, as warnings |
 | **Docs cross-references** | every relative link and in-document anchor in the Markdown resolves |
 
@@ -624,6 +625,9 @@ accident.
   `lib/`'s host-only code — the shims, the Ethernet model, `mac_drv_uut.c` and the GoogleTest
   files — is excluded: `--platform=unix32` models the target and misreads their 64-bit
   `uintptr_t`. `-fanalyzer` covers that code instead.
+- **clang-tidy sees the board's build only.** Host-only first-party code -- the Cortex-M33 shims,
+  the Ethernet model, `mac_drv_uut.c`, the GoogleTest files -- is not linted; `-fanalyzer` and the
+  sanitizers cover it.
 - **FreeRTOS's `threads` check is a permanent SKIP.** Its `osinfo` does not enumerate tasks, so the
   documented FreeRTOS task priorities are not asserted on the board.
 - **All three receive drop counters are instrumented and none has ever fired** under ordinary

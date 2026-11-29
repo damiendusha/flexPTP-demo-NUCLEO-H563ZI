@@ -21,7 +21,7 @@ those references are kept as written: they are the evidence the decisions were t
 
 - [1. What was verified, and what it costs](#1-what-was-verified-and-what-it-costs)
 - [2. Why these dependencies, from these places](#2-why-these-dependencies-from-these-places)
-  - [2.1 Pinning is not availability](#21-pinning-is-not-availability) · [2.2 Not BCR's FreeRTOS](#22-why-not-bcrs-freertos-module) · [2.3 Not BCR's lwIP](#23-why-not-bcrs-lwip-module)
+  - [2.1 Pinning is not availability](#21-pinning-is-not-availability) · [2.2 Not BCR's FreeRTOS](#22-why-not-bcrs-freertos-module) · [2.3 Not BCR's lwIP](#23-why-not-bcrs-lwip-module) · [2.4 The static-analysis modules](#24-the-static-analysis-modules-d2-amended)
 - [3. Why not Pigweed](#3-why-not-pigweed)
 - [4. Which `cc_toolchain` API](#4-which-cc_toolchain-api)
 - [5. Why not imu's `embedded_cc_binary`](#5-why-not-imus-embedded_cc_binary)
@@ -292,6 +292,38 @@ Moving back to the 2.2.1 tag to satisfy a registry would drop those fixes from a
 parses untrusted frames.
 
 ---
+
+### 2.4 The static-analysis modules (D2 amended)
+
+*Amended 2026-11-29, when the first of them landed* ([static_analysis_plan.md](static_analysis_plan.md),
+§5 decision 1, and Phase 4). D2 allowed rule sets from BCR and nothing else: six modules, "no
+`rules_python`". The analysers are now pinned through BCR too, which that wording did not
+anticipate:
+
+- **`aspect_rules_lint` 2.9.1**, a development dependency, runs clang-tidy as an aspect (and
+  cppcheck, in Phase 5). It is a rule set, as D2 allows, but not a small one: its own dependencies
+  -- `rules_buf`, `rules_nodejs`, `aspect_rules_js`, `rules_python`, `rules_java`, `protobuf`,
+  `rules_multitool` and more -- take the resolved graph from 29 modules to 46. None of them is used
+  here; several register toolchains, so even a plain firmware build now fetches about 25 of their
+  repositories, some 100 MB on a cold cache (`protobuf`'s sources are 53 MB of it), while adding
+  seconds, not minutes. Resolution raised `bazel_skylib` to 1.9.2 and `platforms` to 1.1.0, now
+  declared as such; both firmwares are byte-identical across the change.
+- **`rules_go` is overridden to 0.65.0.** `rules_buf` 0.5.2 pins 0.42.0, which predates Bazel 9 --
+  it uses the native `CcInfo`, since removed -- and registers its Go toolchains globally, so with
+  it in the graph toolchain resolution failed for every target, firmware included. The override
+  replaces a broken version; nothing here uses Go.
+- **Telemetry is off.** `aspect_rules_lint` depends on `aspect_tools_telemetry`, which by default
+  POSTs a report to `telemetry.aspect.build` whenever its repository is fetched: Bazel and module
+  versions, OS, shell, whether it is CI, and a day-scoped hash of the README's first lines.
+  `.bazelrc` sets `DO_NOT_TRACK`, the opt-out it honours; with it, it collects nothing (the report
+  it lays down is `{}`) and runs no upload.
+- **The clang-tidy is not a module.** It is LLVM 22.1.8's, from the release tarball, checked against
+  the sha256 that `toolchains_llvm` 1.13.0 pins for it, unpacked to the binary and clang's builtin
+  headers by `//bazel:clang_tidy.bzl`: 190 MB where `toolchains_llvm` unpacks 12 GB. `toolchains_llvm`
+  itself comes in with Phase 6, for MSan, which needs the whole toolchain.
+
+If the graph's size becomes the problem, the alternative is an aspect of this project's own: the
+part of `rules_lint` used here is one file that builds a clang-tidy command line from `cc_common`.
 
 ## 3. Why not Pigweed
 

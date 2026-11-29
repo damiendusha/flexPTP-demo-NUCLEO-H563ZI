@@ -1,0 +1,11 @@
+load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
+
+# clang-tidy from the pinned LLVM release: //bazel:clang_tidy.bzl and MODULE.bazel.
+native_binary(
+    name = "clang_tidy",
+    src = "@clang_tidy_release//:bin/clang-tidy",
+    out = "clang_tidy",
+    # Built only when the lint runs: `bazel test //...` would otherwise fetch the LLVM release.
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)

@@ -97,6 +97,7 @@ cc_library(
     ],
     copts = ["-w"],
     defines = [r'CMSIS_device_header=\"stm32h5xx.h\"'],
+    tags = ["no-lint"],  # ARM's wrapper, vendored: -w, and no clang-tidy
     include_prefix = "",
     strip_include_prefix = "/third_party/CMSIS/CMSIS_RTOS_V2",
     target_compatible_with = ["//toolchain:stm32h563"],
@@ -163,6 +164,7 @@ cc_library(
     ],
     copts = ["-w"],  # vendored-derived port glue, not this project's style
     includes = ["lwip_port"],
+    tags = ["no-lint"],  # the same reason: lwIP contrib's code, not ours to lint
     target_compatible_with = TARGET_ONLY,
     deps = [
         ":includes",

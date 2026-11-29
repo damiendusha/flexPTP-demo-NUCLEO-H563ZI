@@ -52,6 +52,8 @@ def flexptp_library(name, config, port_srcs, nsd_srcs, nsd_hdrs = [], deps = [],
             "@flexptp//:servo_kalman_srcs",
         ] + vendored,
         copts = ["-w"],
+        # Not clang-tidy's business either, for the reason it is -w: flexPTP's own code.
+        tags = ["no-lint"],
         defines = [
             # flexPTP >= a60190f uses __PRI64_PREFIX, a glibc-internal macro, in cli_cmds.c,
             # master.c and slave.c. Newlib does not define it, so the library does not build for
