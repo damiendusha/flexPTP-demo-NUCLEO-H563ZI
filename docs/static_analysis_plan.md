@@ -652,6 +652,16 @@ Asked and answered on 2026-11-28.
 4. **Order:** this plan is committed, then Phase 1 starts. Each phase stops for review before
    anything merges to `main`.
 
+Asked and answered on 2026-11-29, after Phase 4:
+
+5. **`aspect_rules_lint` stays**, with its costs recorded in
+   [bazel_decisions.md §2.4](bazel_decisions.md#24-the-static-analysis-modules-d2-amended): Phase 5
+   reuses it for cppcheck.
+6. **Phase 9 next, then Phase 5.** The compiler bump comes while phase 3's gates are fresh, and
+   settles the toolchain before the later phases build on it.
+7. **Host-only first-party code gets a clang-tidy aspect with Phase 5**, which needs the same
+   split of targets for cppcheck; until then it is a recorded gap (§6).
+
 ## 6. What stays uncovered
 
 - **Custom allocators hide memory errors from ASan**: ThreadX byte pools, NetX Duo packet pools
