@@ -1,4 +1,4 @@
-From da3259231f002cc8bdf247e6d8595983353338f3 Mon Sep 17 00:00:00 2001
+From 644d01f414b556dd27a5c2d8f60647d562bd39df Mon Sep 17 00:00:00 2001
 From: Damien Dusha <Damien Dusha>
 Date: Sat, 28 Nov 2026 20:20:14 +1000
 Subject: [PATCH] CLI: remove commands by their handles, last registered first
@@ -12,8 +12,9 @@ modules' commands as readily as flexPTP's -- and left flexPTP's own
 registered, pointing into a stopped engine.
 
 The Kalman servo's remove_cmd_commands() has the same defect: it passes
-CLI_REMOVE_CMD its loop index, not cmd_handles[i]. The PID servo passes
-the right handles, but first to last.
+CLI_REMOVE_CMD its loop index, not cmd_handles[i]. So does the debug
+servo's remove_cli_cmds(). The PID servo passes the right handles, but
+first to last.
 
 With a CLI whose handles are positions in its table, as many small ones
 are, removing first to last is wrong even with the right handles:
@@ -25,10 +26,11 @@ removed flexPTP's first, which moved the servo's down and left its
 handles naming nothing; it now deinitialises the servo before it removes
 the commands.
 
-All three now pass the handles, last first, which is right for that kind
-of CLI and makes no difference to one with stable handles. (The PID
-servo is not built in the configuration measured below; its change is
-the same reordering.)
+All four now pass the handles, last first, which is right for that kind
+of CLI and makes no difference to one with stable handles. (Neither the
+PID nor the debug servo is built in the configuration measured below;
+the PID servo's change is the same reordering, the debug servo's the
+same as the Kalman servo's.)
 
 Measured on the host against a command table with exactly those
 semantics -- flexPTP's 17 core commands and the Kalman servo's 3, between
@@ -46,9 +48,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  src/flexptp/cli_cmds.c             | 8 ++++++--
  src/flexptp/ptp_core.c             | 9 ++++++---
+ src/flexptp/servo/debug_servo.c    | 5 +++--
  src/flexptp/servo/kalman_filter.c  | 5 +++--
  src/flexptp/servo/pid_controller.c | 3 ++-
- 4 files changed, 17 insertions(+), 8 deletions(-)
+ 5 files changed, 20 insertions(+), 10 deletions(-)
 
 diff --git a/src/flexptp/cli_cmds.c b/src/flexptp/cli_cmds.c
 index ffa6fc6..944cedf 100644
@@ -95,6 +98,22 @@ index c6fd24a..0f38c8b 100644
      /* ----- SBMC ------ */
      ptp_bmca_destroy();
  
+diff --git a/src/flexptp/servo/debug_servo.c b/src/flexptp/servo/debug_servo.c
+index 076de9c..8f64fb8 100644
+--- a/src/flexptp/servo/debug_servo.c
++++ b/src/flexptp/servo/debug_servo.c
+@@ -74,8 +74,9 @@ static void register_cli_cmds() {
+ 
+ #ifdef CLI_REMOVE_CMD
+ static void remove_cli_cmds() {
+-    for (uint8_t i = 0; i < DS_CMDH_N; i++) {
+-        CLI_REMOVE_CMD(i);
++    // By handle, last first -- as ptp_remove_cli_commands() does, and for the same reasons.
++    for (uint8_t i = DS_CMDH_N; i > 0; i--) {
++        CLI_REMOVE_CMD(cmd_handles[i - 1]);
+     }
+ }
+ #endif
 diff --git a/src/flexptp/servo/kalman_filter.c b/src/flexptp/servo/kalman_filter.c
 index 5c3e4d2..6b51bbc 100644
 --- a/src/flexptp/servo/kalman_filter.c

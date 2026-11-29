@@ -1,4 +1,4 @@
-From e6232b76ca04e65957cde3a72e867d30b1aae0a7 Mon Sep 17 00:00:00 2001
+From 27cfc3e45d3ccd337776243205f3ea26fff50bda Mon Sep 17 00:00:00 2001
 From: Damien Dusha <Damien Dusha>
 Date: Sun, 29 Nov 2026 08:31:14 +1000
 Subject: [PATCH] tsPrint: the first second of a year is that year's, not day

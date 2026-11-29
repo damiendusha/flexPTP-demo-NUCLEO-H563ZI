@@ -843,7 +843,9 @@ the servo's 3, between an application command registered before them and one aft
 entries where 2 belong, the earlier application command gone, and a stop and a start made 27 where
 20 belong, 7 of them twice. With the fix (`0016`, branch `fix/u16-cli-remove-handles`): 2, and 20
 once each. Host test `cli_hooks_test`. Filed on 2026-11-29 as
-[#41](https://github.com/epagris/flexPTP/pull/41).
+[#41](https://github.com/epagris/flexPTP/pull/41). The debug servo's `remove_cli_cmds()` had the same
+loop-index defect and was added to the pull request the same day, after it was filed: it is not
+built here, so that part is compile-checked only, with `CLI_REMOVE_CMD` defined.
 
 Neither firmware reached this code at first: both left `CLI_REMOVE_CMD` undefined. What that cost
 was measured on the board (ThreadX, release): after `flexptp stop`, all of flexPTP's commands were still
