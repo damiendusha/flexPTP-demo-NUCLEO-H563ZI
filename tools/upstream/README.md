@@ -127,7 +127,7 @@ until they are filed; nothing in them is pushed.
 | | Upstream | Draft | Status (2026-11-29) |
 |---|---|---|---|
 | cppcheck's overlay: `std.cfg` beside the binary, every check linked | [bazel-central-registry](https://github.com/bazelbuild/bazel-central-registry), as `cppcheck@2.20.0.bcr.1` | [`bcr/cppcheck-2.20.0.bcr.1.patch`](bcr/cppcheck-2.20.0.bcr.1.patch), description [`bcr/cppcheck-2.20.0.bcr.1.md`](bcr/cppcheck-2.20.0.bcr.1.md) | **held**, drafted and reviewed, not filed |
-| rules_lint's clang-tidy aspect: drop GCC's analyzer options | [bazel-contrib/rules_lint](https://github.com/bazel-contrib/rules_lint) | [`rules_lint/0001-clang-tidy-gcc-analyzer.patch`](rules_lint/0001-clang-tidy-gcc-analyzer.patch), description [`rules_lint/0001-clang-tidy-gcc-analyzer.md`](rules_lint/0001-clang-tidy-gcc-analyzer.md) | **drafted**, awaiting review |
+| rules_lint's clang-tidy aspect: drop GCC's analyzer options | [bazel-contrib/rules_lint](https://github.com/bazel-contrib/rules_lint) | [`rules_lint/0001-clang-tidy-gcc-analyzer.patch`](rules_lint/0001-clang-tidy-gcc-analyzer.patch), description [`rules_lint/0001-clang-tidy-gcc-analyzer.md`](rules_lint/0001-clang-tidy-gcc-analyzer.md) | **held**, drafted and reviewed, not filed |
 
 The cppcheck patch is one commit against BCR `main` at `36f5759` (2026-11-28); `git am` it onto a
 clone of the registry. It was checked there by BCR's own tools: `tools/bcr_validation.py`, whose
