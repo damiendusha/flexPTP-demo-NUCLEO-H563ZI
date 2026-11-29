@@ -563,7 +563,7 @@ marked, covering both:
 | [`tools/hil/README.md`](tools/hil/README.md) | The hardware harness: host setup, the checks, the scenarios, the fuzzer, the SWD tools |
 | [`projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/test/README.md`](projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/test/README.md) | How the driver and a real RTOS run on the host |
 | [`patches/flexptp/README.md`](patches/flexptp/README.md), [`patches/embfmt/README.md`](patches/embfmt/README.md), [`patches/cppcheck/README.md`](patches/cppcheck/README.md), [`patches/aspect_rules_lint/README.md`](patches/aspect_rules_lint/README.md) | What each carried patch fixes, how it was verified, how to regenerate and retire them |
-| [`tools/upstream/README.md`](tools/upstream/README.md) | The flexPTP fixes' branches, pull requests and status, and how they are filed |
+| [`tools/upstream/README.md`](tools/upstream/README.md) | The flexPTP fixes' branches, pull requests and status, and how they are filed; the drafted fixes to BCR modules |
 
 **History** — kept as the record of how the firmware got here, not as a description of it:
 

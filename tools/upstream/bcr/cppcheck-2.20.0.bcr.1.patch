@@ -1,0 +1,343 @@
+From 41b1f9d45912239ed7766246f2147b5f4e74b213 Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Sun, 29 Nov 2026 17:54:12 +1000
+Subject: [PATCH] cppcheck@2.20.0.bcr.1: find std.cfg, link all 25 checks
+
+2.20.0's overlay built a cppcheck that could not check anything:
+
+- FILESDIR was "." so it looked for ./cfg/std.cfg in the working
+  directory, where nothing put it, and refused every file.
+- cppcheck_core was linked without alwayslink, so the 22 checks that
+  register themselves through otherwise unreferenced static objects
+  were dropped; with std.cfg found it ran, found nothing, and exited 0.
+
+Build the binary as bin/cppcheck with cfg/ and platforms/ copied
+beside it, where cppcheck looks when FILESDIR is undefined; keep
+//:cppcheck as an alias. Link cppcheck_core with alwayslink. Add a
+bcr_test module that requires an out-of-bounds write to be reported.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ modules/cppcheck/2.20.0.bcr.1/MODULE.bazel    |  24 ++++
+ .../cppcheck/2.20.0.bcr.1/overlay/BUILD.bazel | 124 ++++++++++++++++++
+ .../2.20.0.bcr.1/overlay/bcr_test/BUILD.bazel |  17 +++
+ .../overlay/bcr_test/MODULE.bazel             |   9 ++
+ .../2.20.0.bcr.1/overlay/bcr_test/probe.c     |   5 +
+ .../bcr_test/reports_out_of_bounds_test.sh    |  14 ++
+ modules/cppcheck/2.20.0.bcr.1/presubmit.yml   |  37 ++++++
+ modules/cppcheck/2.20.0.bcr.1/source.json     |  12 ++
+ modules/cppcheck/metadata.json                |   3 +-
+ 9 files changed, 244 insertions(+), 1 deletion(-)
+ create mode 100644 modules/cppcheck/2.20.0.bcr.1/MODULE.bazel
+ create mode 100644 modules/cppcheck/2.20.0.bcr.1/overlay/BUILD.bazel
+ create mode 100644 modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/BUILD.bazel
+ create mode 100644 modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/MODULE.bazel
+ create mode 100644 modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/probe.c
+ create mode 100755 modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/reports_out_of_bounds_test.sh
+ create mode 100644 modules/cppcheck/2.20.0.bcr.1/presubmit.yml
+ create mode 100644 modules/cppcheck/2.20.0.bcr.1/source.json
+
+diff --git a/modules/cppcheck/2.20.0.bcr.1/MODULE.bazel b/modules/cppcheck/2.20.0.bcr.1/MODULE.bazel
+new file mode 100644
+index 00000000..3992cb8a
+--- /dev/null
++++ b/modules/cppcheck/2.20.0.bcr.1/MODULE.bazel
+@@ -0,0 +1,24 @@
++# Copyright 2026 Open Source Robotics Foundation, Inc.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++module(
++    name = "cppcheck",
++    version = "2.20.0.bcr.1",
++    bazel_compatibility = [">=7.2.1"],
++)
++
++bazel_dep(name = "bazel_skylib", version = "1.8.2")
++bazel_dep(name = "rules_cc", version = "0.2.17")
++bazel_dep(name = "tinyxml2", version = "10.0.0")
++bazel_dep(name = "platforms", version = "1.0.0")
+diff --git a/modules/cppcheck/2.20.0.bcr.1/overlay/BUILD.bazel b/modules/cppcheck/2.20.0.bcr.1/overlay/BUILD.bazel
+new file mode 100644
+index 00000000..926ce762
+--- /dev/null
++++ b/modules/cppcheck/2.20.0.bcr.1/overlay/BUILD.bazel
+@@ -0,0 +1,124 @@
++# Copyright 2026 Open Source Robotics Foundation, Inc.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
++load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
++
++package(default_visibility = ["//visibility:public"])
++
++# Dependencies
++
++cc_library(
++    name = "picojson",
++    hdrs = glob(["externals/picojson/*.h"]),
++    includes = ["externals/picojson"],
++)
++
++cc_library(
++    name = "simplecpp",
++    srcs = glob(["externals/simplecpp/*.cpp"]),
++    hdrs = glob(["externals/simplecpp/*.h"]),
++    defines = select({
++        "@platforms//os:windows": ["_WIN32_WINNT=0x0602"],
++        "//conditions:default": [],
++    }),
++    includes = ["externals/simplecpp"],
++)
++
++# Core library
++
++# alwayslink: every check registers itself through a static object in its own lib/check*.cpp,
++# which nothing else references. Linked as an ordinary static library, the linker keeps only the
++# objects something does reference -- 3 of the 25 checks -- and cppcheck reports none of what the
++# other 22 would find, with exit code 0.
++cc_library(
++    name = "cppcheck_core",
++    srcs = glob(["lib/*.cpp"]),
++    hdrs = glob(["lib/*.h"]),
++    alwayslink = True,
++    strip_include_prefix = "lib",
++    deps = [
++        ":picojson",
++        ":simplecpp",
++        "@tinyxml2",
++    ],
++)
++
++# Frontend library
++
++cc_library(
++    name = "frontend",
++    srcs = glob(["frontend/*.cpp"]),
++    hdrs = glob(["frontend/*.h"]),
++    strip_include_prefix = "frontend",
++    deps = [":cppcheck_core"],
++)
++
++# CLI library
++
++cc_library(
++    name = "cli_lib",
++    srcs = glob(
++        [
++            "cli/*.cpp",
++        ],
++        exclude = ["cli/main.cpp"],
++    ),
++    hdrs = glob(["cli/*.h"]),
++    strip_include_prefix = "cli",
++    deps = [
++        ":cppcheck_core",
++        ":frontend",
++    ],
++)
++
++# Executable
++#
++# cppcheck cannot analyse anything without its library configurations, std.cfg first. Besides
++# FILESDIR/cfg (relative to the working directory, when FILESDIR is defined) it looks in the
++# directory its executable is in, and in that directory's cfg/; platform files likewise in
++# platforms/. So the binary is built one directory down, as bin/cppcheck, with cfg/ and
++# platforms/ copied beside it as its data. (A copy at the top would share its label with the
++# source file it copies.) FILESDIR is left undefined: "." made the lookup depend on the
++# working directory, where nothing put cfg/.
++
++_DATA = glob(["cfg/*.cfg", "platforms/*.xml"])
++
++[
++    copy_file(
++        name = "copy_" + f,
++        src = f,
++        out = "bin/" + f,
++    )
++    for f in _DATA
++]
++
++alias(
++    name = "cppcheck",
++    actual = ":bin/cppcheck",
++)
++
++cc_binary(
++    name = "bin/cppcheck",
++    srcs = ["cli/main.cpp"],
++    data = ["bin/" + f for f in _DATA],
++    linkopts = select({
++        "@platforms//os:windows": [],
++        "//conditions:default": ["-lpthread"],
++    }),
++    deps = [
++        ":cli_lib",
++        ":cppcheck_core",
++    ],
++)
+diff --git a/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/BUILD.bazel b/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/BUILD.bazel
+new file mode 100644
+index 00000000..0e8d02bc
+--- /dev/null
++++ b/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/BUILD.bazel
+@@ -0,0 +1,17 @@
++load("@rules_shell//shell:sh_test.bzl", "sh_test")
++
++# That the built cppcheck works, not only that it builds: it must find std.cfg and a platform
++# file beside itself, and report an out-of-bounds write, which needs its bounds-checking check
++# to have been linked in.
++sh_test(
++    name = "reports_out_of_bounds_test",
++    srcs = ["reports_out_of_bounds_test.sh"],
++    args = [
++        "$(rootpath @cppcheck//:cppcheck)",
++        "$(rootpath probe.c)",
++    ],
++    data = [
++        "probe.c",
++        "@cppcheck//:cppcheck",
++    ],
++)
+diff --git a/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/MODULE.bazel b/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/MODULE.bazel
+new file mode 100644
+index 00000000..8d97848c
+--- /dev/null
++++ b/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/MODULE.bazel
+@@ -0,0 +1,9 @@
++module(name = "cppcheck_test")
++
++bazel_dep(name = "cppcheck")
++local_path_override(
++    module_name = "cppcheck",
++    path = "..",
++)
++
++bazel_dep(name = "rules_shell", version = "0.6.1")
+diff --git a/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/probe.c b/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/probe.c
+new file mode 100644
+index 00000000..a01333e5
+--- /dev/null
++++ b/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/probe.c
+@@ -0,0 +1,5 @@
++int probe(void) {
++    int a[4];
++    a[4] = 1;
++    return a[0];
++}
+diff --git a/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/reports_out_of_bounds_test.sh b/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/reports_out_of_bounds_test.sh
+new file mode 100755
+index 00000000..663ab52c
+--- /dev/null
++++ b/modules/cppcheck/2.20.0.bcr.1/overlay/bcr_test/reports_out_of_bounds_test.sh
+@@ -0,0 +1,14 @@
++#!/usr/bin/env bash
++# cppcheck must start -- find std.cfg and the arm32 platform file -- and report what it finds.
++set -u
++out="$("$1" --error-exitcode=1 --platform=arm32-wchar_t4 -q "$2" 2>&1)"
++rc=$?
++echo "$out"
++if [[ $rc -ne 1 ]]; then
++    echo "expected cppcheck to exit 1 on the probe, got $rc" >&2
++    exit 1
++fi
++if ! grep -q arrayIndexOutOfBounds <<<"$out"; then
++    echo "the out-of-bounds write in the probe was not reported" >&2
++    exit 1
++fi
+diff --git a/modules/cppcheck/2.20.0.bcr.1/presubmit.yml b/modules/cppcheck/2.20.0.bcr.1/presubmit.yml
+new file mode 100644
+index 00000000..cb0d15ba
+--- /dev/null
++++ b/modules/cppcheck/2.20.0.bcr.1/presubmit.yml
+@@ -0,0 +1,37 @@
++matrix:
++  platform:
++    - debian11
++    - macos
++    - macos_arm64
++    - ubuntu2204
++    - windows
++  bazel:
++    - 7.x
++    - 8.x
++    - 9.x
++tasks:
++  verify_targets:
++    name: Verify build targets
++    platform: ${{ platform }}
++    bazel: ${{ bazel }}
++    build_targets:
++      - '@cppcheck//:cppcheck'
++bcr_test_module:
++  module_path: bcr_test
++  matrix:
++    platform:
++      - debian11
++      - macos
++      - macos_arm64
++      - ubuntu2204
++    bazel:
++      - 7.x
++      - 8.x
++      - 9.x
++  tasks:
++    run_test_module:
++      name: Run the test module
++      platform: ${{ platform }}
++      bazel: ${{ bazel }}
++      test_targets:
++        - //...
+diff --git a/modules/cppcheck/2.20.0.bcr.1/source.json b/modules/cppcheck/2.20.0.bcr.1/source.json
+new file mode 100644
+index 00000000..2fae1db6
+--- /dev/null
++++ b/modules/cppcheck/2.20.0.bcr.1/source.json
+@@ -0,0 +1,12 @@
++{
++    "url": "https://github.com/danmar/cppcheck/archive/refs/tags/2.20.0.tar.gz",
++    "integrity": "sha256-e+eZJDkzkBfttVHY59IxX5u1fEAtpQws7pzQ4nJGAKE=",
++    "strip_prefix": "cppcheck-2.20.0",
++    "overlay": {
++        "BUILD.bazel": "sha256-bx9/KZVj/VDfQBhVZJNuGxSJy/f8U0EpcT2gNQq/Mf0=",
++        "bcr_test/BUILD.bazel": "sha256-PKXeB/kmr7Wt0Rw7KetLBsWfFIhx9Fgf7b5Rct527TE=",
++        "bcr_test/MODULE.bazel": "sha256-dhW9qEAX0rRl/lpQ6yhBjPdHUnQfCOn0PR16rvAj1j0=",
++        "bcr_test/probe.c": "sha256-icoD93n4JX6KLOxKQu7nmYaKjJv14IcN7qwMKtqaZdw=",
++        "bcr_test/reports_out_of_bounds_test.sh": "sha256-BToWrWjms9V/1ATC80SJ01060A6m5nf72w0S0dKKBhg="
++    }
++}
+diff --git a/modules/cppcheck/metadata.json b/modules/cppcheck/metadata.json
+index 5812f020..14d0f825 100644
+--- a/modules/cppcheck/metadata.json
++++ b/modules/cppcheck/metadata.json
+@@ -12,7 +12,8 @@
+         "github:danmar/cppcheck"
+     ],
+     "versions": [
+-        "2.20.0"
++        "2.20.0",
++        "2.20.0.bcr.1"
+     ],
+     "yanked_versions": {}
+ }

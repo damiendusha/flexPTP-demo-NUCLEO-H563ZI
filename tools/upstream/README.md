@@ -114,3 +114,29 @@ a copy of `//bazel:flexptp.BUILD` as `BUILD.bazel`. Put both in `.git/info/exclu
 clone, where they cannot be committed to a fix branch or show up in `git status`. Watch for
 `MODULE.bazel` and `MODULE.bazel.lock` too: Bazel writes them into the overridden directory,
 and one of them reached a fix branch before this note existed.
+
+## The Bazel module fixes
+
+Two of the modules the build takes from BCR are patched through `single_version_override` in
+`MODULE.bazel`, each patch with a README saying why: [`patches/cppcheck`](../../patches/cppcheck/README.md)
+and [`patches/aspect_rules_lint`](../../patches/aspect_rules_lint/README.md). Both fixes belong
+upstream: cppcheck's in BCR, whose overlay builds it, and rules_lint's in
+[bazel-contrib/rules_lint](https://github.com/bazel-contrib/rules_lint). Drafts are kept here
+until they are filed; nothing in them is pushed.
+
+| | Upstream | Draft | Status (2026-11-29) |
+|---|---|---|---|
+| cppcheck's overlay: `std.cfg` beside the binary, every check linked | [bazel-central-registry](https://github.com/bazelbuild/bazel-central-registry), as `cppcheck@2.20.0.bcr.1` | [`bcr/cppcheck-2.20.0.bcr.1.patch`](bcr/cppcheck-2.20.0.bcr.1.patch), description [`bcr/cppcheck-2.20.0.bcr.1.md`](bcr/cppcheck-2.20.0.bcr.1.md) | **held**, drafted and reviewed, not filed |
+
+The cppcheck patch is one commit against BCR `main` at `36f5759` (2026-11-28); `git am` it onto a
+clone of the registry. It was checked there by BCR's own tools: `tools/bcr_validation.py`, whose
+two flags the description explains, and the presubmit itself, set up by
+`bazel run //tools:setup_presubmit_repos -- --module cppcheck@2.20.0.bcr.1` and run on Linux on
+Bazel 7, 8 and 9. Before filing:
+
+- **The commit email.** `~/.gitconfig`'s `user.email` is a name, not an address, so the commit's
+  author email is too. BCR requires Google's CLA, which is checked against that email; re-author
+  the commit (`git commit --amend --reset-author` once the address is set) with an address the
+  CLA covers.
+- **`@bazel-io skip_check unstable_url`**, commented on the PR once it is open: cppcheck
+  publishes no source asset, so its URL is GitHub's generated archive, as 2.20.0's was.

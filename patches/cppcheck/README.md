@@ -18,7 +18,10 @@ write sized by a HAL macro, which only this build can see (the apt job had no HA
 
 ## Retiring it
 
-Both are worth offering to the BCR entry; until a fixed version is published, this stays. When
+Both are worth offering to the BCR entry, and a PR is drafted, as `cppcheck@2.20.0.bcr.1`, in
+[`tools/upstream/bcr/`](../../tools/upstream/bcr/cppcheck-2.20.0.bcr.1.md); its overlay makes
+the same two changes, with skylib's `copy_file` in place of the genrule, and adds a test module
+that fails on either defect. Until a fixed version is published, this stays. When
 one is, drop `patches` from the `single_version_override` (or the override with it) and check the
 probes again: a plain `bazel build @cppcheck//:cppcheck` that analyses nothing looks exactly
 like one that works.
