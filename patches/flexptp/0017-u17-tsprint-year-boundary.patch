@@ -1,4 +1,4 @@
-From 8fa6a9f11a6ddc601f7387dae90670bafda85b07 Mon Sep 17 00:00:00 2001
+From e6232b76ca04e65957cde3a72e867d30b1aae0a7 Mon Sep 17 00:00:00 2001
 From: Damien Dusha <Damien Dusha>
 Date: Sun, 29 Nov 2026 08:31:14 +1000
 Subject: [PATCH] tsPrint: the first second of a year is that year's, not day
@@ -23,8 +23,8 @@ bytes tsPrint() is allowed.
 All three comparisons are now >=. With them, every day of a year falls
 in some month. `month` also starts at 0, so if a gap ever reopened it
 would print as 00 rather than stack contents; that also quiets the
--Wmaybe-uninitialized GCC reports here at -O2, which is how this was
-found.
+-Wmaybe-uninitialized GCC reports here with optimisation on (-Og as well
+as -O2), which is how this was found.
 
 Measured on the host against `date -u`, at the first second of every year
 in a four-year block and of 2025 to 2028, at the last second of a year,
@@ -32,8 +32,8 @@ around a leap day, and on two ordinary dates: without this, 6 of the 17
 print wrongly -- the first seconds of 1971, 1972, 1973, 2025, 2027 and
 2028 -- and with it all 17 are right.
 
-The function is reached from the `time` command, so the effect is one wrong line
-on the console, for one second, three times in four years.
+The function is reached from the `time` command, so the effect is one
+wrong line on the console, for one second, three times in four years.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
