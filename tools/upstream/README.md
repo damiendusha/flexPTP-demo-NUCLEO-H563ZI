@@ -127,6 +127,7 @@ until they are filed; nothing in them is pushed.
 | | Upstream | Draft | Status (2026-11-29) |
 |---|---|---|---|
 | cppcheck's overlay: `std.cfg` beside the binary, every check linked | [bazel-central-registry](https://github.com/bazelbuild/bazel-central-registry), as `cppcheck@2.20.0.bcr.1` | [`bcr/cppcheck-2.20.0.bcr.1.patch`](bcr/cppcheck-2.20.0.bcr.1.patch), description [`bcr/cppcheck-2.20.0.bcr.1.md`](bcr/cppcheck-2.20.0.bcr.1.md) | **held**, drafted and reviewed, not filed |
+| rules_lint's clang-tidy aspect: drop GCC's analyzer options | [bazel-contrib/rules_lint](https://github.com/bazel-contrib/rules_lint) | [`rules_lint/0001-clang-tidy-gcc-analyzer.patch`](rules_lint/0001-clang-tidy-gcc-analyzer.patch), description [`rules_lint/0001-clang-tidy-gcc-analyzer.md`](rules_lint/0001-clang-tidy-gcc-analyzer.md) | **drafted**, awaiting review |
 
 The cppcheck patch is one commit against BCR `main` at `36f5759` (2026-11-28); `git am` it onto a
 clone of the registry. It was checked there by BCR's own tools: `tools/bcr_validation.py`, whose
@@ -140,3 +141,13 @@ Bazel 7, 8 and 9. Before filing:
   CLA covers.
 - **`@bazel-io skip_check unstable_url`**, commented on the PR once it is open: cppcheck
   publishes no source asset, so its URL is GitHub's generated archive, as 2.20.0's was.
+
+The rules_lint patches are commits against its `main` at `3a8af71` (2026-11-28), which has moved on
+from the 2.9.1 this build carries a patch to: the clang-tidy flag filter is now
+`lint/private/clang_tidy_flags.bzl`, with unit tests, and the module is renamed `rules_lint`
+([rules_lint#1047](https://github.com/bazel-contrib/rules_lint/pull/1047), not yet released). So the
+upstream change is not the carried one. It drops the analyzer's whole option family by prefix, where
+the carried patch drops `-fanalyzer` alone, which is all this build passes; clang 22 rejects every
+one of them. It was checked by its unit test, which fails without it, and end to end in a scratch
+module on the host's GCC toolchain with `--copt=-fanalyzer`: before, the clang-tidy command line
+carries the flag and the lint fails with `unknown argument '-fanalyzer'`; after, neither.

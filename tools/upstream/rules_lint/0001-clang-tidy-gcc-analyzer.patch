@@ -1,0 +1,72 @@
+From e37026e42cc92b2090278b91e5e56b65b54bd0ab Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Sun, 29 Nov 2026 18:08:08 +1000
+Subject: [PATCH] fix(clang-tidy): drop GCC's static analyzer options
+
+With -fanalyzer among the compile flags, clang-tidy reports
+"unknown argument '-fanalyzer'" as an error in every file. Clang has
+none of the GCC analyzer's options, so drop -fanalyzer*, -fno-analyzer*
+and -fdump-analyzer*, as -fstack-usage already is.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ lint/private/clang_tidy_flags.bzl   |  5 +++++
+ lint/test/clang_tidy_flags_test.bzl | 26 ++++++++++++++++++++++++++
+ 2 files changed, 31 insertions(+)
+
+diff --git a/lint/private/clang_tidy_flags.bzl b/lint/private/clang_tidy_flags.bzl
+index a55bb24..ad7756f 100644
+--- a/lint/private/clang_tidy_flags.bzl
++++ b/lint/private/clang_tidy_flags.bzl
+@@ -30,6 +30,11 @@ def update_flag(flag, msvc):
+         "-W",
+         "/W",
+         "/external",
++        # GCC's static analyzer: -f[no-]analyzer, its -f[no-]analyzer-* options
++        # and -fdump-analyzer*. Clang has none of them.
++        "-fanalyzer",
++        "-fno-analyzer",
++        "-fdump-analyzer",
+     ]
+     if (flag in unsupported_flags):
+         return []
+diff --git a/lint/test/clang_tidy_flags_test.bzl b/lint/test/clang_tidy_flags_test.bzl
+index 0ef4452..717af9a 100644
+--- a/lint/test/clang_tidy_flags_test.bzl
++++ b/lint/test/clang_tidy_flags_test.bzl
+@@ -72,9 +72,35 @@ def _msvc_options_test_impl(ctx):
+ 
+ msvc_options_test = unittest.make(_msvc_options_test_impl)
+ 
++def _gcc_analyzer_options_test_impl(ctx):
++    env = unittest.begin(ctx)
++
++    # GCC's static analyzer options are dropped: clang-tidy rejects each one as
++    # an unknown argument, and reports that as an error in every file.
++    asserts.equals(
++        env,
++        ["-O2"],
++        _update_flags(
++            [
++                "-fanalyzer",
++                "-fanalyzer-verbosity=2",
++                "-fanalyzer-checker=taint",
++                "-fno-analyzer",
++                "-fno-analyzer-feasibility",
++                "-fdump-analyzer-stderr",
++                "-O2",
++            ],
++            msvc = False,
++        ),
++    )
++    return unittest.end(env)
++
++gcc_analyzer_options_test = unittest.make(_gcc_analyzer_options_test_impl)
++
+ def clang_tidy_flags_test_suite(name):
+     unittest.suite(
+         name,
+         absolute_paths_test,
+         msvc_options_test,
++        gcc_analyzer_options_test,
+     )
