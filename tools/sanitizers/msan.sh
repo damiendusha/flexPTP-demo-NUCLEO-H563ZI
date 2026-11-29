@@ -14,10 +14,11 @@
 set -euo pipefail
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.."
 
-# Each on its own line, so a failed query fails the script.
-tests=$(bazel query 'kind(cc_test, //...)' 2>/dev/null)
+# Each on its own line, so a failed query fails the script -- with Bazel's error on stderr: the
+# cquery is what first fetches the toolchain and builds the libc++.
+tests=$(bazel query 'kind(cc_test, //...)')
 [[ -n "$tests" ]] || { echo "no tests to run" >&2; exit 1; }
-symbolizer=$(bazel cquery --config=msan --output=files @llvm_msan_distribution//:bin/llvm-symbolizer 2>/dev/null)
+symbolizer=$(bazel cquery --config=msan --output=files @llvm_msan_distribution//:bin/llvm-symbolizer)
 output_base=$(bazel info output_base 2>/dev/null)
 [[ -x "$output_base/$symbolizer" ]] || { echo "no llvm-symbolizer at $output_base/$symbolizer" >&2; exit 1; }
 
