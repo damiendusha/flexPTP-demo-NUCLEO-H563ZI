@@ -405,7 +405,7 @@ bazel/              how each vendored tree is fetched and built: repositories.bz
                     commit and attaches the patches; one .BUILD file per tree
 docs/               repository-level documents: the Bazel migration, its decisions, the flexPTP review
 patches/
-  flexptp/          twelve fixes, filed upstream or ready to be, applied by the fetch, deleted as each merges;
+  flexptp/          twelve fixes, each filed upstream, applied by the fetch, deleted as each merges;
     test/           and the host tests that run flexPTP's real engine against them
   embfmt/           two patches, five formatting defects
 projects/flexptp_demo_stm32h563/
@@ -445,8 +445,8 @@ The build carries patches to two of the vendored trees, kept in [`patches/`](pat
 **applied as part of fetching the dependency** — see [Get the sources](#get-the-sources) for why
 that matters:
 
-- **flexPTP, twelve**, each a fix filed upstream, or ready to be, and deleted as its pull request
-  merges: U1 (#20), U6 (#26), U8–U10 (#34–#36), U11–U14 (#37–#40), and U15–U17, not yet filed. What each fixes and how it was
+- **flexPTP, twelve**, each a fix filed upstream, and deleted as its pull request
+  merges: U1 (#20), U6 (#26), U8–U10 (#34–#36), U11–U14 (#37–#40), U16 (#41), U15 (#42) and U17 (#43). What each fixes and how it was
   verified is in [`patches/flexptp/README.md`](patches/flexptp/README.md), and the review that
   found them in [`docs/flexptp_upstream_review.md`](docs/flexptp_upstream_review.md). The first
   three this project carried — the servo NaN latch (F59), the IGMP extension point and the

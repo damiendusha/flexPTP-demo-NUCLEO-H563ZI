@@ -1,8 +1,8 @@
 # flexPTP upstream review — `RC1.0-11` to `RC1.0-26`
 
 > **Status, 2026-11-29.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Seventeen findings,
-> U1–U17: five merged upstream (U2–U5, U7); nine are filed (#20, #26, #34–#40) and U15–U17 are
-> drafted, not yet filed; all twelve are carried as [`//patches/flexptp`](../patches/flexptp/README.md) until
+> U1–U17: five merged upstream (U2–U5, U7); twelve are filed (#20, #26, #34–#43) and open; all
+> twelve are carried as [`//patches/flexptp`](../patches/flexptp/README.md) until
 > they merge. The current
 > table is [`tools/upstream/README.md`](../tools/upstream/README.md). This document is the record
 > of how each was found and verified, in dated sections: §1–§5 the review of `RC1.0-17`
@@ -829,8 +829,8 @@ timestamp functions are byte-identical, and those two differ in the operand orde
 
 Host test: `byte_order_test`, three cases. Under UBSan they fail without the fix, as do
 `notification_test` and `rx_validation_test`, and pass with it; in a plain build everything
-passes either way. The pull request is drafted and not yet filed:
-`tools/upstream/file_flexptp_prs.sh --dry-run --only u15` shows it.
+passes either way. Filed on 2026-11-29 as [#42](https://github.com/epagris/flexPTP/pull/42), quoting
+UBSan's reports as measured on `fe4b071` itself, where the three sites are lines 173, 204 and 205.
 
 ### U16: stopping flexPTP removes other modules' commands and leaves its own
 
@@ -842,7 +842,8 @@ which were registered after them. Against a table with those semantics — flexP
 the servo's 3, between an application command registered before them and one after — a stop left 8
 entries where 2 belong, the earlier application command gone, and a stop and a start made 27 where
 20 belong, 7 of them twice. With the fix (`0016`, branch `fix/u16-cli-remove-handles`): 2, and 20
-once each. Host test `cli_hooks_test`.
+once each. Host test `cli_hooks_test`. Filed on 2026-11-29 as
+[#41](https://github.com/epagris/flexPTP/pull/41).
 
 Neither firmware reached this code: both leave `CLI_REMOVE_CMD` undefined. What that costs was
 measured on the board (ThreadX, release): after `flexptp stop`, all of flexPTP's commands are still
@@ -873,9 +874,9 @@ The fix (`0017`, branch `fix/u17-tsprint-year-boundary`) makes the three compari
 `month` at 0. Host test `date_print_test`: seventeen dates against `date -u` -- the first second of
 each year in a four-year block and of 2025 to 2028, the last second of a year, a leap day, two
 ordinary dates -- with a canary past the 20 bytes `tsPrint()` is given. Six fail without the fix.
-The board cannot be put at a year boundary, since its time is the master's; on it, `time` was checked, on
-both firmwares, to agree with `time ns` converted by `date -u`. The pull request is drafted and not yet
-filed: `tools/upstream/file_flexptp_prs.sh --dry-run --only u17` shows it.
+The board cannot be put at a year boundary, since its time is the master's; on it, `time` was
+checked, on both firmwares, to agree with `time ns` converted by `date -u`. Filed on 2026-11-29 as
+[#43](https://github.com/epagris/flexPTP/pull/43).
 
 The same survey found the same family in this project's own port: `PTP_SET_CLOCK` passed the seconds
 through `labs()`, as flexPTP's example ports do, which from 2038 would read the `(uint32_t)` seconds as

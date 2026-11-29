@@ -9,9 +9,10 @@ applied by the Bazel fetch; see [`patches/flexptp/README.md`](../../patches/flex
 Seventeen. U1–U7 are branches off `494e644` (`RC1.0-17`), filed on 2026-09-10. U8–U17 are branches
 off the current pin `fe4b071` (`RC1.0-26`); U8–U10 were filed on 2026-11-26, U11–U13 on 2026-11-27,
 after the tests below, and U14, found while testing them, the same day. U15, found on 2026-11-28 by
-running the host tests under UBSan, and U16, found the same day while fixing this project's own
-CLI handle removal, are drafted and **not filed yet**; so is U17, found on 2026-11-28 by compiling
-flexPTP without its `-w` (`tools/ci/vendored_warnings.py`).
+running the host tests under UBSan, U16, found the same day while fixing this project's own CLI
+handle removal, and U17, found on 2026-11-28 by compiling flexPTP without its `-w`
+(`tools/ci/vendored_warnings.py`), were filed on 2026-11-29 as #41-#43, after each draft was
+reviewed.
 Each is one commit, independent of the others, so they can be reviewed, merged or rejected
 in any combination. Full analysis and evidence in
 [`docs/flexptp_upstream_review.md`](../../docs/flexptp_upstream_review.md).
@@ -32,13 +33,14 @@ in any combination. Full analysis and evidence in
 | U12 | `fix/u12-rx-length-version` | [#38](https://github.com/epagris/flexPTP/pull/38) | **open** | A received message is parsed whatever its length and version: a 1-byte datagram is a "Sync" built from the previous message's bytes |
 | U13 | `fix/u13-slave-parent-only` | [#37](https://github.com/epagris/flexPTP/pull/37) | **open** | The slave takes Sync, Follow_Up and Delay_Resp from any sender: one foreign Sync per cycle stops synchronisation |
 | U14 | `fix/u14-notification-fifo` | [#40](https://github.com/epagris/flexPTP/pull/40) | **open** | The notification FIFO is shorter than the four FIFOs it notifies for: a burst strands items without notifications, and the PTP task then takes every later item late, a received one past its TTL -- for good. A ThreadX board stopped answering Pdelay_Req after a flood |
-| U15 | `fix/u15-timestamp-unsigned-shifts` | — | **not filed yet**; drafted for review | Writing and reading a timestamp shifts signed values into their sign bit: `FLEXPTP_htonl()` on the `int32_t` nanoseconds overflows for any value of 2^23 or more, and the `int64_t` seconds shift for half of all received timestamps. Undefined behaviour that GCC compiles to the right bytes, found by UBSan; on the board the fix changes register allocation only |
-| U16 | `fix/u16-cli-remove-handles` | — | **not filed yet**; drafted for review | When flexPTP stops it removes its CLI commands by loop index rather than by the handles it kept, so it removes whatever sits at positions 0..N of the application's table and leaves its own; the Kalman servo does the same, and with a CLI whose handles are positions the order matters too, within a module and across them. Now by handle, last registered first, and the servo before the core |
-| U17 | `fix/u17-tsprint-year-boundary` | — | **not filed yet**; drafted for review | `tsPrint()`, behind the `time` command, prints the first second of three years in four as the previous year, day 366 or 367, and an uninitialised month: `>` where `>=` is meant in its year split |
+| U15 | `fix/u15-timestamp-unsigned-shifts` | [#42](https://github.com/epagris/flexPTP/pull/42) | **open** | Writing and reading a timestamp shifts signed values into their sign bit: `FLEXPTP_htonl()` on the `int32_t` nanoseconds overflows for any value of 2^23 or more, and the `int64_t` seconds shift for half of all received timestamps. Undefined behaviour that GCC compiles to the right bytes, found by UBSan; on the board the fix changes register allocation only |
+| U16 | `fix/u16-cli-remove-handles` | [#41](https://github.com/epagris/flexPTP/pull/41) | **open** | When flexPTP stops it removes its CLI commands by loop index rather than by the handles it kept, so it removes whatever sits at positions 0..N of the application's table and leaves its own; the Kalman servo does the same, and with a CLI whose handles are positions the order matters too, within a module and across them. Now by handle, last registered first, and the servo before the core |
+| U17 | `fix/u17-tsprint-year-boundary` | [#43](https://github.com/epagris/flexPTP/pull/43) | **open** | `tsPrint()`, behind the `time` command, prints the first second of three years in four as the previous year, day 366 or 367, and an uninitialised month: `>` where `>=` is meant in its year split |
 
 Every one is verified on a NUCLEO-H563ZI, most with a before/after measurement rather than an
 argument -- except U17's boundary itself, which the board cannot be put at: its time is the
-master's. U17 is measured on the host, and on the board shown to print an ordinary date right. U7 was found while testing U4 — and is why U4's negative case was untestable, because
+master's. U17 is measured on the host, and on the board shown to print an ordinary date right.
+U7 was found while testing U4 — and is why U4's negative case was untestable, because
 the only way to reach 802.3 without the gPTP preset is the transport switch that U7 repairs.
 
 Five of the first seven are merged in `RC1.0-26` (`fe4b071`); #20 and #26 are open and

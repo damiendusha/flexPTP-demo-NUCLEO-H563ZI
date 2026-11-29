@@ -347,7 +347,7 @@ dereference inside `if (p == NULL)` is caught at `-O2` only.
      prints the previous year, that day, and a month off the stack -- 2025-01-01 00:00:00 is
      `367-01-2024 00:00:0`, 1971-01-01 is `366-04-1970`, and the 20-byte buffer cuts the seconds.
      Carried as U17, decided 2026-11-29: `patches/flexptp/0017`, host test `date_print_test`,
-     and an upstream branch drafted and not filed.
+     filed upstream on 2026-11-29 as [#43](https://github.com/epagris/flexPTP/pull/43).
    - **One defect of ours**, in the same blind spot: `flexptp_options.h`'s `PTP_SET_CLOCK` passed
      the seconds through `labs()`, copied from flexPTP's example ports. `labs()` takes a 32-bit
      `long`, so from 2038 the `(uint32_t)` seconds flexPTP passes would have been read as negative
