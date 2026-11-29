@@ -120,12 +120,15 @@ bazel test //projects/flexptp_demo_stm32h563/lib:mac_drv_tx_ring_test
 bazel test //tools/ci:cxx_rules_test
 ```
 
-The same tests under ASan, LSan and UBSan; and clang-tidy and cppcheck over first-party code, as
-the board builds it and then as the host does (the first run fetches an LLVM release, 1.9 GB, of
-which it keeps 190 MB, and builds cppcheck from source):
+The same tests under ASan, LSan and UBSan, and again under MemorySanitizer; and clang-tidy and
+cppcheck over first-party code, as the board builds it and then as the host does. The first lint
+run fetches an LLVM release, 1.9 GB, of which it keeps 190 MB, and builds cppcheck from source. The
+first MSan run unpacks 1.3 GB of the same release, for clang, and builds an instrumented libc++,
+which needs `cmake` and `ninja`:
 
 ```bash
 bazel test --config=asan $(bazel query 'kind(cc_test, //...)')
+tools/sanitizers/msan.sh
 tools/lint/lint.sh
 ```
 

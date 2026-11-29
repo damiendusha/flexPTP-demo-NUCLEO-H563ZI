@@ -1,7 +1,7 @@
 # Static analysis and sanitizers — a coverage plan
 
-**Status: decided 2026-11-28. Phases 1–4 and 9 done and merged; phase 5 done 2026-11-29, awaiting
-review before it merges. Phases 6–8 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
+**Status: decided 2026-11-28. Phases 1–5 and 9 done and merged; phase 6 done 2026-11-29, awaiting
+review before it merges. Phases 7–8 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
 not committed. The maintainer's decisions are in [§5](#5-decisions-taken) and are folded into the
 phases.
 
@@ -601,6 +601,55 @@ first-party unit, through a branch, is reported with its origin. The job gates o
 (`--run_under=valgrind`) for that part, and `-ftrivial-auto-var-init=pattern`, which makes
 uninitialised stack reads deterministic so existing assertions trip over them.
 
+*Done, 2026-11-29*, with two changes to the above, each decided when measured (§5, decisions 8
+and 9):
+
+- **The LLVM distribution is trimmed.** `toolchains_llvm` would unpack the whole 1.9 GB release,
+  12.1 GB of it. [`//bazel:llvm_msan.bzl`](../bazel/llvm_msan.bzl) unpacks the 1.3 GB a C/C++
+  toolchain needs, from the same tarball and checksum clang-tidy's already uses, and hands it to
+  `toolchains_llvm` as its `toolchain_root`. The BUILD file there is `toolchains_llvm`'s own
+  template, read from the module. The 1.3 GB includes `clang-tidy`, `clangd`, `clang-format` and
+  `llvm-cov`, because the generated toolchain lists them among every action's inputs.
+- **The instrumented libc++ is built at fetch time, not published.** Built once, the recipe took
+  29 s on 8 cores, which made hosting an archive -- an outward-facing step on every LLVM bump, and
+  an archive compiled against its publisher's glibc headers -- the dearer option. The same
+  repository rule downloads the release's source, which is pinned to the sha256 that LLVM's release
+  attestation for it names. It builds libc++, libc++abi and libunwind into `libcxx-msan/`, where
+  `toolchains_llvm`'s `msan` feature looks, and replaces libunwind with the distribution's
+  uninstrumented one, as `toolchains_llvm` says to. Host `cmake` and `ninja` are needed for that
+  fetch, and the CI image has both. libc++ 22 also needs LLVM libc's `shared/` headers from the
+  source.
+
+`--config=msan` registers the toolchain through `--extra_toolchains` and enables `--features=msan`.
+It matches x86-64 Linux only, so the board's build still resolves to the ARM GCC: all twelve
+firmware images are byte-identical, built normally or under `--config=msan`. clang rejects
+`-fanalyzer`, so `HOST_ANALYZER` moved to `lib/host_analyzer.bzl` with a clang case, and replaced
+the four literal `-fanalyzer` options. [`tools/sanitizers/msan.sh`](../tools/sanitizers/msan.sh)
+runs the C/C++ tests, for the reason `--config=asan` runs only those. It keeps line tables: fastbuild
+compiles without them and links with `-Wl,-S`. It also points MSan at the toolchain's
+`llvm-symbolizer`, whose path is in the output base. A CI job runs it.
+
+**All 20 C/C++ tests pass under it, with no reports.** That includes the risks named above. Real
+ThreadX on pthreads, the FreeRTOS POSIX port and its guard-page heap, and the `MAP_32BIT` arena
+with `-no-pie` all run unchanged. From nothing -- a fresh clone and output base, with only the
+downloads cached -- the script unpacks clang, builds the libc++, compiles the suite and runs it in
+1 min 36 s on 8 cores.
+
+**Probes**, each reverted:
+- An uninitialised `bool`, decided by a branch in `eth_link_state_update()`, fails
+  `eth_link_state_test`. MSan names the test, and gives the origin as "an allocation of
+  'first_poll' in the stack frame".
+- An uninitialised size in `bfifo_read()` fails `test_blocking_fifo`, which runs on the ThreadX
+  host port. The report gives `blocking_fifo.c:193:25` for the use and `:186:5` for the
+  declaration.
+
+**What it cannot see**, beyond what any run-time check cannot: memory that counts as written
+without being written. The `MAP_32BIT` arena zeroes what it hands out, as `calloc()` does, so a
+descriptor field the driver reads before anything set it reads as zero and is not reported. The
+same holds for anything carved from static storage, which is zero-initialised: the kernels' pools,
+and FreeRTOS's heap where it is an array. A block recycled from a pool counts as holding whatever
+its last user wrote. MSan sees the stack, `malloc()` and `new`.
+
 ### Phase 7 — on the board: UBSan in trap mode, and stack bounds
 
 [testing_architecture.md](../projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/testing_architecture.md#known-gaps)'s
@@ -725,12 +774,24 @@ Asked and answered on 2026-11-29, after Phase 4:
 7. **Host-only first-party code gets a clang-tidy aspect with Phase 5**, which needs the same
    split of targets for cppcheck; until then it is a recorded gap (§6).
 
+Asked and answered on 2026-11-29, in Phase 6, once each option had been measured:
+
+8. **MSan's clang is a trimmed unpack of the pinned release**, 1.3 GB of its 12.1 GB, handed to
+   `toolchains_llvm` as `toolchain_root`, rather than `toolchains_llvm`'s own download of all of it.
+   This is the same choice as Phase 4's for clang-tidy.
+9. **The instrumented libc++ is built when the toolchain is fetched**, from LLVM's pinned source,
+   about 30 s, rather than published as a release asset here. Nothing is published, and the
+   library is built against each machine's own glibc. The cost is host `cmake` and `ninja`.
+
 ## 6. What stays uncovered
 
 - **Custom allocators hide memory errors from ASan**: ThreadX byte pools, NetX Duo packet pools
   and FreeRTOS heap_4, and inside the `MAP_32BIT` arena an overrun from one frame buffer into the
   next (Phase 1b guards the ends of each allocation, not the buffers within one). The guard-page
   heap covers one class in one test.
+- **They hide uninitialised memory from MSan too.** The arena zeroes what it hands out, static
+  storage starts zeroed, and a recycled pool block holds its last user's bytes, so a read of any
+  of them before this user writes it is not reported (Phase 6).
 - **Codegen defects** such as F70 and F62 remain bench-only. Phase 7's UBSan image catches the
   UB-shaped subset on the real code generation, not the rest.
 - **Concurrency**: interrupt-versus-thread races are a bench problem, as testing_architecture.md

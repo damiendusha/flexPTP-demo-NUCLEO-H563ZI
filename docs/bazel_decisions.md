@@ -324,8 +324,18 @@ anticipate:
   clang-tidy aspect passed GCC's `-fanalyzer` through to clang.
 - **The clang-tidy is not a module.** It is LLVM 22.1.8's, from the release tarball, checked against
   the sha256 that `toolchains_llvm` 1.13.0 pins for it, unpacked to the binary and clang's builtin
-  headers by `//bazel:clang_tidy.bzl`: 190 MB where `toolchains_llvm` unpacks 12 GB. `toolchains_llvm`
-  itself comes in with Phase 6, for MSan, which needs the whole toolchain.
+  headers by `//bazel:clang_tidy.bzl`: 190 MB where `toolchains_llvm` unpacks 12 GB.
+- **`toolchains_llvm` 1.13.0**, a development dependency, for Phase 6: GCC has no MemorySanitizer,
+  so `--config=msan` alone compiles the host build with clang, and only that configuration
+  registers the toolchain. It brings `mboworks_bzl` and raises `tar.bzl` from 0.5.1 to 0.6.0 (50
+  modules); all twelve firmware images are byte-identical across it. Its distribution is not the
+  one it would download, for the same reason as clang-tidy's: `//bazel:llvm_msan.bzl` unpacks the
+  1.3 GB a C/C++ toolchain needs from the same tarball, and hands it over as `toolchain_root`, with
+  `toolchains_llvm`'s own BUILD template. Into it goes the MSan-instrumented libc++ MSan needs,
+  which has no official prebuilt. It is built when the repository is fetched -- about 30 s, from the
+  release's source, pinned to the sha256 LLVM's release attestation names, by the clang just
+  unpacked -- rather than published here as an archive. So a fetch of it needs `cmake` and `ninja`
+  on the host: the one host tool a fetch here requires, and only for that configuration.
 
 If the graph's size becomes the problem, the alternative is an aspect of this project's own: the
 part of `rules_lint` used here is one file that builds a clang-tidy command line from `cc_common`.

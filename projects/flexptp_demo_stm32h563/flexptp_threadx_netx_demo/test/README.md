@@ -96,6 +96,11 @@ initialisation clears a few lines later, and every test passed. The frame buffer
 stay back to back, because the driver strides through one block, so a frame overrunning into the
 next buffer is still not caught.
 
+Under `--config=msan` all of the arena counts as written: `host_arena_alloc()` zeroes what it hands
+out, as `calloc()` does. So MemorySanitizer cannot report a descriptor field or buffer byte the
+driver reads before anything set it; it reads as zero. What MSan does see is the stack, `malloc()`
+and `new`.
+
 `-m32` would be strictly better, matching the target's whole ABI rather than just pointer width,
 but it needs `gcc-multilib`.
 

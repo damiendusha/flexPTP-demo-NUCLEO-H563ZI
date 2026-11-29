@@ -180,12 +180,16 @@ run refuses to start. Record the build ID with every result.
 ```bash
 bazel test //...
 bazel test --config=asan $(bazel query 'kind(cc_test, //...)')     # ASan, LSan, UBSan
+tools/sanitizers/msan.sh                                           # MSan
 bazel build //projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo:flexptp-demo \
             //projects/flexptp_demo_stm32h563/flexptp_freertos_lwip_demo:flexptp-demo-freertos
 ```
 
 The sanitizer run is the only thing that sees undefined behaviour GCC happens to compile
 correctly — U15 and the `sysmem_bounds` negation were both invisible to every other test here.
+The MSan run is the only one that checks, as the code runs, that no branch, address or system call
+depends on a value never written. It also compiles the host build with a second compiler, clang,
+so code that only GCC accepts shows there too.
 
 If the change touches firmware, also run S8 on each affected firmware, on the image just built:
 
@@ -588,6 +592,7 @@ What this exercise taught, each lesson of which changed the code:
 | **Build** (both firmwares × `dbg`, `opt`) | all four images compile and link, with **zero first-party warnings** (`-Werror`); then GCC's `-fanalyzer` over each image's first-party code, also as errors (`--features=analyze`) |
 | **Tests** | `bazel test //...`: layers 1–5, including building ST's OpenOCD from source — a clean clone can flash; then `tools/ci/check_warning_scope.py`: every first-party compile, board and host, is under its warnings and none carries `-w` |
 | **Sanitizers** | the C/C++ tests again under AddressSanitizer, LeakSanitizer and UBSan (`--config=asan`), each fatal on its first report |
+| **MemorySanitizer** | the C/C++ tests again under MSan (`tools/sanitizers/msan.sh`, `--config=msan`), compiled by clang with an instrumented libc++: an uninitialised value that decides a branch, an address or a system call fails the test, with where it was created |
 | **Lint** | `tools/lint/lint.sh`: clang-tidy and cppcheck over every first-party library the two firmwares link, as the board builds them, then over the host's build of all first-party code, tests included -- each target with its own include paths and defines. The Clang Static Analyzer, the `bugprone`, `cert`, `misc`, `portability` and `performance` checks, and cppcheck's `warning` and `portability`, with the HAL and kernels' headers in view; every finding an error |
 | **Docs cross-references** | every relative link and in-document anchor in the Markdown resolves |
 
