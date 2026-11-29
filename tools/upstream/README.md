@@ -128,6 +128,7 @@ until they are filed; nothing in them is pushed.
 |---|---|---|---|
 | cppcheck's overlay: `std.cfg` beside the binary, every check linked | [bazel-central-registry](https://github.com/bazelbuild/bazel-central-registry), as `cppcheck@2.20.0.bcr.1` | [`bcr/cppcheck-2.20.0.bcr.1.patch`](bcr/cppcheck-2.20.0.bcr.1.patch), description [`bcr/cppcheck-2.20.0.bcr.1.md`](bcr/cppcheck-2.20.0.bcr.1.md) | **held**, drafted and reviewed, not filed |
 | rules_lint's clang-tidy aspect: drop GCC's analyzer options | [bazel-contrib/rules_lint](https://github.com/bazel-contrib/rules_lint) | [`rules_lint/0001-clang-tidy-gcc-analyzer.patch`](rules_lint/0001-clang-tidy-gcc-analyzer.patch), description [`rules_lint/0001-clang-tidy-gcc-analyzer.md`](rules_lint/0001-clang-tidy-gcc-analyzer.md) | **held**, drafted and reviewed, not filed |
+| rules_lint's cppcheck aspect: pass the target's defines | [bazel-contrib/rules_lint](https://github.com/bazel-contrib/rules_lint), after [rules_lint#1120](https://github.com/bazel-contrib/rules_lint/pull/1120) | [`rules_lint/0002-cppcheck-defines.patch`](rules_lint/0002-cppcheck-defines.patch), description [`rules_lint/0002-cppcheck-defines.md`](rules_lint/0002-cppcheck-defines.md) | **drafted**, awaiting review |
 
 The cppcheck patch is one commit against BCR `main` at `36f5759` (2026-11-28); `git am` it onto a
 clone of the registry. It was checked there by BCR's own tools: `tools/bcr_validation.py`, whose
@@ -151,3 +152,16 @@ the carried patch drops `-fanalyzer` alone, which is all this build passes; clan
 one of them. It was checked by its unit test, which fails without it, and end to end in a scratch
 module on the host's GCC toolchain with `--copt=-fanalyzer`: before, the clang-tidy command line
 carries the flag and the lint fails with `unknown argument '-fanalyzer'`; after, neither.
+
+The cppcheck one is written on top of
+[rules_lint#1120](https://github.com/bazel-contrib/rules_lint/pull/1120) (open and approved on
+2026-11-29), which rewrites the same lines into deferred `Args` and adds the analysis test it
+extends; its patch applies to #1120's head (`1a04a61`) and to `main` with #1120 on it. #1120's
+branch is on its author's fork, so a PR cannot be stacked on it: this one is filed once #1120 has
+merged. Writing it found a second loss the carried patch shares: the aspect merges the target's
+compilation context with its `implementation_deps`' -- always, for a `cc_library` -- and the merged
+context has no `local_defines` (checked on Bazel 7, 8 and 9). The upstream change takes them before
+the merge. Checked by #1120's analysis test, extended, and end to end with the fixed cppcheck on a
+source whose bug exists only as built (`BUF_LEN=4` overriding a header default of 8): before,
+cppcheck reports nothing for a target with the define in `defines` or in `local_defines`; after,
+both.

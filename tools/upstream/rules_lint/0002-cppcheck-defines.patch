@@ -1,0 +1,156 @@
+From 9782f22d36b3ae1206f6606c0d083845407beb2f Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Sun, 29 Nov 2026 18:17:58 +1000
+Subject: [PATCH] fix(cppcheck): pass the target's defines
+
+The cppcheck aspect passes a target's include paths but none of its
+defines, so cppcheck checks a configuration other than the one the
+target is compiled in, and misses what only that one has. Pass
+defines and local_defines as -D, as the clang-tidy aspect does.
+
+The aspect merges the target's compilation context with those of its
+implementation_deps, and the merged context has no local_defines, so
+it takes them before the merge and hands them to cppcheck_action,
+which now accepts them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ lint/cppcheck.bzl                | 20 +++++++++++++++++---
+ lint/test/cppcheck_args_test.bzl | 32 ++++++++++++++++++++++----------
+ 2 files changed, 39 insertions(+), 13 deletions(-)
+
+diff --git a/lint/cppcheck.bzl b/lint/cppcheck.bzl
+index ff725b7..de92ee6 100644
+--- a/lint/cppcheck.bzl
++++ b/lint/cppcheck.bzl
+@@ -37,7 +37,7 @@ def _filter_srcs(rule):
+ def _short_path(file):
+     return file.short_path
+ 
+-def cppcheck_action(ctx, compilation_context, executable, srcs, stdout, exit_code, do_xml = False, args = []):
++def cppcheck_action(ctx, compilation_context, executable, srcs, stdout, exit_code, do_xml = False, args = [], local_defines = None):
+     """Create a Bazel Action that spawns a cppcheck process.
+ 
+     Args:
+@@ -50,6 +50,9 @@ def cppcheck_action(ctx, compilation_context, executable, srcs, stdout, exit_cod
+             If None, then fail the build when cppcheck exits non-zero.
+         do_xml: If true, xml output is generated
+         args: additional command-line arguments passed to cppcheck
++        local_defines: the target's local_defines, for a compilation_context
++            that does not carry them: one from cc_common.merge_compilation_contexts
++            does not. Defaults to compilation_context.local_defines.
+     """
+ 
+     outputs = [stdout]
+@@ -70,6 +73,14 @@ def cppcheck_action(ctx, compilation_context, executable, srcs, stdout, exit_cod
+     # cppcheck shall fail with exit code != 0 if issues found
+     cppcheck_args.add("--error-exitcode=31")
+ 
++    # The target's defines, as the clang-tidy aspect passes them. Without any,
++    # cppcheck checks each #ifdef configuration it finds, none of which need be
++    # the one the target is compiled in; given -D, it checks that one only.
++    if local_defines == None:
++        local_defines = compilation_context.local_defines
++    cppcheck_args.add_all(compilation_context.defines, format_each = "-D%s")
++    cppcheck_args.add_all(local_defines, format_each = "-D%s")
++
+     # Keep transitive include paths shared during analysis. Expanding and
+     # prefixing them here retains a copy per target and report action.
+     cppcheck_args.add_all(compilation_context.framework_includes, format_each = "-I%s")
+@@ -111,6 +122,9 @@ def _cppcheck_aspect_impl(target, ctx):
+ 
+     files_to_lint = _filter_srcs(ctx.rule)
+     compilation_context = target[CcInfo].compilation_context
++
++    # Taken before the merge, which drops them: they do not propagate.
++    local_defines = compilation_context.local_defines
+     if hasattr(ctx.rule.attr, "implementation_deps"):
+         compilation_context = cc_common.merge_compilation_contexts(
+             compilation_contexts = [compilation_context] +
+@@ -123,14 +137,14 @@ def _cppcheck_aspect_impl(target, ctx):
+         noop_lint_action(ctx, outputs)
+         return [info]
+ 
+-    cppcheck_action(ctx, compilation_context, ctx.executable, files_to_lint, outputs.human.out, outputs.human.exit_code, args = ctx.attr._args)
++    cppcheck_action(ctx, compilation_context, ctx.executable, files_to_lint, outputs.human.out, outputs.human.exit_code, args = ctx.attr._args, local_defines = local_defines)
+ 
+     parse_to_sarif_action(ctx, _MNEMONIC, outputs.human.out, outputs.machine.out)
+ 
+     # The XML report is a deliverable of its own; unlike the text output it is lossless, keeping
+     # the cppcheck id alongside the coding-standard guideline and classification.
+     xml_output = ctx.actions.declare_file(OUTFILE_FORMAT.format(label = target.label.name, mnemonic = _MNEMONIC, suffix = "xml"))
+-    cppcheck_action(ctx, compilation_context, ctx.executable, files_to_lint, xml_output, outputs.machine.exit_code, do_xml = True, args = ctx.attr._args)
++    cppcheck_action(ctx, compilation_context, ctx.executable, files_to_lint, xml_output, outputs.machine.exit_code, do_xml = True, args = ctx.attr._args, local_defines = local_defines)
+ 
+     # Create new OutputGroupInfo with xml_output added to machine outputs
+     info = OutputGroupInfo(
+diff --git a/lint/test/cppcheck_args_test.bzl b/lint/test/cppcheck_args_test.bzl
+index c1427db..941b8c9 100644
+--- a/lint/test/cppcheck_args_test.bzl
++++ b/lint/test/cppcheck_args_test.bzl
+@@ -6,6 +6,8 @@ load("//lint:cppcheck.bzl", "cppcheck_action")
+ def _fixture_impl(ctx):
+     compilation_context = struct(
+         headers = depset(),
++        defines = depset(["OWN=1"], transitive = [depset(["DEP"])]),
++        local_defines = depset(["LOCAL=\"with space\""]),
+         framework_includes = depset(["framework dir"]),
+         includes = depset(["include dir", "shared"], transitive = [depset(["transitive"])]),
+         quote_includes = depset(["quote dir", "shared"]),
+@@ -23,6 +25,7 @@ def _fixture_impl(ctx):
+             ctx.actions.declare_file(ctx.label.name + "." + suffix + ".exit_code"),
+             do_xml = xml,
+             args = ["--custom=with space"],
++            local_defines = depset(ctx.attr.local_defines) if ctx.attr.local_defines else None,
+         )
+     return []
+ 
+@@ -30,6 +33,7 @@ _fixture = rule(
+     implementation = _fixture_impl,
+     attrs = {
+         "srcs": attr.label_list(allow_files = True),
++        "local_defines": attr.string_list(),
+         "_cppcheck": attr.label(default = "//lint:cppcheck_wrapper", executable = True, cfg = "exec"),
+         "_cppcheck_wrapper": attr.label(default = "//lint:cppcheck_wrapper", executable = True, cfg = "exec"),
+         "_verbose": attr.bool(),
+@@ -47,6 +51,9 @@ def _args_test_impl(ctx):
+         expected = [
+             "--custom=with space",
+             "--error-exitcode=31",
++            "-DDEP",
++            "-DOWN=1",
++        ] + ["-D" + d for d in ctx.attr.local_defines or ["LOCAL=\"with space\""]] + [
+             "-Iframework dir",
+             "-Itransitive",
+             "-Iinclude dir",
+@@ -61,15 +68,20 @@ def _args_test_impl(ctx):
+         asserts.equals(env, expected, action.argv[-len(expected):])
+     return analysistest.end(env)
+ 
+-_args_test = analysistest.make(_args_test_impl)
++_args_test = analysistest.make(_args_test_impl, attrs = {"local_defines": attr.string_list()})
+ 
+ def cppcheck_args_test_suite(name):
+-    _fixture(
+-        name = name + "_fixture",
+-        srcs = ["clang_tidy_wrapper_test.sh"],
+-        tags = ["manual"],
+-    )
+-    _args_test(
+-        name = name,
+-        target_under_test = ":" + name + "_fixture",
+-    )
++    # The local_defines of the compilation context, and those passed in its place,
++    # as the aspect passes them: its merged context has none.
++    for suffix, local_defines in [("", []), ("_local_defines", ["PASSED"])]:
++        _fixture(
++            name = name + suffix + "_fixture",
++            srcs = ["clang_tidy_wrapper_test.sh"],
++            local_defines = local_defines,
++            tags = ["manual"],
++        )
++        _args_test(
++            name = name + suffix,
++            target_under_test = ":" + name + suffix + "_fixture",
++            local_defines = local_defines,
++        )
