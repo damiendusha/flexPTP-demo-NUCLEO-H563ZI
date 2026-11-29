@@ -80,6 +80,35 @@ clang_tidy_release(
     version = "22.1.8",
 )
 
+# MemorySanitizer, phase 6: GCC has none, so --config=msan alone compiles the host build with
+# clang, through toolchains_llvm. The distribution it is given is //bazel:llvm_msan.bzl's: the same
+# LLVM release as clang-tidy's, trimmed, with an MSan-instrumented libc++ built from the release's
+# source when it is first fetched. The source checksum is the one LLVM's release attestation for
+# llvm-project-22.1.8.src.tar.xz names. Only --config=msan registers the toolchain, so nothing else
+# fetches either.
+bazel_dep(name = "toolchains_llvm", version = "1.13.0", dev_dependency = True)
+
+llvm_msan_toolchain = use_repo_rule("//bazel:llvm_msan.bzl", "llvm_msan_toolchain")
+
+llvm_msan_toolchain(
+    name = "llvm_msan_distribution",
+    dev_dependency = True,
+    sha256 = "df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384",
+    source_sha256 = "922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888",
+    version = "22.1.8",
+)
+
+llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm", dev_dependency = True)
+llvm.toolchain(
+    name = "llvm_msan",
+    llvm_version = "22.1.8",
+)
+llvm.toolchain_root(
+    name = "llvm_msan",
+    label = "@llvm_msan_distribution//:BUILD.bazel",
+)
+use_repo(llvm, "llvm_msan")
+
 # ---------------------------------------------------------------------------
 # The Arm GNU toolchain
 # ---------------------------------------------------------------------------

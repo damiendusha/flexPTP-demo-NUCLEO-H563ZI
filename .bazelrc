@@ -43,6 +43,18 @@ test:asan --test_env=UBSAN_OPTIONS=print_stacktrace=1
 # -Wanalyzer-deref-before-check (blocking_fifo.c, cli.c): noise about the instrumentation.
 build:asan --per_file_copt=.*@-fno-analyzer
 
+# MemorySanitizer: uninitialised reads, at run time -- phase 6 of docs/static_analysis_plan.md.
+# GCC has none, so this configuration alone compiles the host build with clang: toolchains_llvm's,
+# given the trimmed LLVM and the instrumented libc++ of //bazel:llvm_msan.bzl. Its msan feature
+# swaps libc++ for the instrumented one and tracks origins. The firmware is untouched: that
+# toolchain is for x86-64 Linux, so the board's build still resolves to the ARM GCC. Build tools
+# get clang too, without MSan: features do not reach the exec configuration.
+#
+# Run through tools/sanitizers/msan.sh, which names the C/C++ tests, as --config=asan's job does,
+# and points MSan at llvm-symbolizer, whose path .bazelrc cannot know.
+build:msan --extra_toolchains=@llvm_msan//:cc-toolchain-x86_64-linux
+build:msan --features=msan
+
 # clang-tidy and cppcheck over first-party code as the board builds it -- phases 4 and 5 of
 # docs/static_analysis_plan.md. Any finding fails the build. Run through tools/lint/lint.sh,
 # which names the targets: every first-party library the firmwares link.

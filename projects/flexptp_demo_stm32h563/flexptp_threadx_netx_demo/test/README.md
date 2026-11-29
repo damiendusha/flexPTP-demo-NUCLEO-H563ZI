@@ -52,7 +52,7 @@ not: analysing one takes minutes, and the time goes on gtest. Here a finding is 
 than a failure, and it appears in the run whose compile produces it; on the firmware's own build,
 where the compiler is pinned, the same analyzer is a gate (`--features=analyze`, in
 `toolchain/BUILD.bazel`). Why, and what it cannot see: `HOST_ANALYZER` in
-[`lib/BUILD.bazel`](../../lib/BUILD.bazel), and
+[`lib/host_analyzer.bzl`](../../lib/host_analyzer.bzl), and
 [`docs/testing_architecture.md`](../docs/testing_architecture.md#known-gaps).
 
 ## How the driver is compiled for the host
