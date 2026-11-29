@@ -845,14 +845,17 @@ entries where 2 belong, the earlier application command gone, and a stop and a s
 once each. Host test `cli_hooks_test`. Filed on 2026-11-29 as
 [#41](https://github.com/epagris/flexPTP/pull/41).
 
-Neither firmware reached this code: both leave `CLI_REMOVE_CMD` undefined. What that costs was
-measured on the board (ThreadX, release): after `flexptp stop`, all of flexPTP's commands are still
-registered and still answer — `ptp info` and `ptp master` report the last master, `ptp reset`
-prints "PTP reset!" to an engine that is not running — without crashing anything; and each
-`flexptp` start registers them again, which this project's CLI absorbs by replacing every old entry
-with its new one (26 commands after each of three restarts). Misleading rather than harmful.
-Defining `CLI_REMOVE_CMD` would make them disappear while flexPTP is stopped, and U16 is what makes
-that safe; it is not done, because it changes what the console offers.
+Neither firmware reached this code at first: both left `CLI_REMOVE_CMD` undefined. What that cost
+was measured on the board (ThreadX, release): after `flexptp stop`, all of flexPTP's commands were still
+registered and still answered — `ptp info` and `ptp master` reported the last master, `ptp reset`
+printed "PTP reset!" to an engine that was not running — without crashing anything; and each
+`flexptp` start registered them again, which this project's CLI absorbed by replacing every old
+entry with its new one (26 commands after each of three restarts). Misleading rather than harmful.
+
+**Since 2026-11-29 both firmwares define it**, as `cli_remove_command()`, which U16 is what makes
+safe. On the board: 26 commands while flexPTP runs, 6 while it is stopped — the application's five
+and the port's `ptp pps` — with `ptp info` an unknown command, and 26 again after each start, none
+twice. The HIL `stopstart` scenario now asserts both, on each of its two cycles.
 
 ## 10. Update — U17, found by compiling flexPTP without its `-w` (2026-11-29)
 

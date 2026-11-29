@@ -11,7 +11,7 @@ import unittest
 import checks
 import ptp_fuzz
 from scenario import expand
-from scenarios import PRESETS, SCENARIOS, eui64, offsets, parse_master_own, sync_lines
+from scenarios import PRESETS, SCENARIOS, eui64, help_count, offsets, parse_master_own, sync_lines
 
 
 class Parsing(unittest.TestCase):
@@ -31,6 +31,12 @@ class Parsing(unittest.TestCase):
         lines = sync_lines(text)
         self.assertEqual(len(lines), 2)
         self.assertEqual(offsets(lines), [37, 451])
+
+    def test_help_count(self):
+        """The count stopstart compares across a stop: from `?`'s header, colour codes and all."""
+        self.assertEqual(help_count("\n\n\x1b[93m?\x1b[36m   Print this help (26/64)\x1b[0m\n"), 26)
+        self.assertEqual(help_count("Print this help (6/64)"), 6)
+        self.assertIsNone(help_count("Unknown command or bad parameter"))
 
     def test_eui64(self):
         self.assertEqual(eui64("00:a0:c9:26:21:e4\n"), "00a0c9fffe2621e4")

@@ -131,6 +131,11 @@ typedef struct ip4_addr {
 //  return: cmd id (can be null, if discarded)
 
 #define CLI_REG_CMD(cmd_hintline, n_cmd, n_min_arg, cb) cli_register_command(cmd_hintline, n_cmd, n_min_arg, cb)
+/* And removed again when flexPTP stops, so that a stopped engine has no commands answering for it.
+ * Left undefined, they outlived every `flexptp stop` -- `ptp info` reported the last master and
+ * `ptp reset` printed "PTP reset!" to nothing. Safe only since U16 (patches/flexptp/0016,
+ * epagris/flexPTP#41): before it, flexPTP removed by loop index and took other commands with it. */
+#define CLI_REMOVE_CMD(cmd_handle) cli_remove_command(cmd_handle)
 
 // -------------------------------------------
 

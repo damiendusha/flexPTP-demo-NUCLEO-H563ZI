@@ -250,6 +250,12 @@ def flood_result(p: subprocess.Popen, timeout: float = 900) -> str:
     return out[0] if out else "flood produced no output"
 
 
+def help_count(text: str) -> "int | None":
+    """The number of registered commands, from `?`'s header: "Print this help (26/64)"."""
+    m = re.search(r"Print this help \((\d+)/\d+\)", text)
+    return int(m.group(1)) if m else None
+
+
 def osinfo_intact(b: Board) -> "tuple[bool, int]":
     """A complete `osinfo` reply, start to end: what a garbled console cannot produce."""
     out = b.cmd("osinfo", quiet=2.0, timeout=20)
@@ -401,12 +407,23 @@ def smss(b: Board, env: Env, r: Report) -> None:
 
 def stopstart(b: Board, env: Env, r: Report) -> None:
     """U9 (#34) and U11: stopping PTP does not take the network stack, or PTP's restart, with it.
-    Two cycles, because a teardown that leaks something usually shows on the second."""
+    Two cycles, because a teardown that leaks something usually shows on the second.
+
+    And U16 (#41), now that both firmwares define CLI_REMOVE_CMD: a stop removes flexPTP's own
+    commands and nothing else, and a start registers each once -- so the count drops while
+    stopped and comes back exactly. Before U16 a stop took the application's commands instead,
+    and before CLI_REMOVE_CMD flexPTP's outlived it, answering from a stopped engine."""
     quiet(b)
     r.check("stopstart ping before any stop", ping_loss(env.board_ip) == 0.0)
+    running = help_count(b.cmd("?", quiet=1.0, timeout=10))
     for cycle in (1, 2):
         out = b.cmd("flexptp stop", quiet=2.0, timeout=20)
         r.check(f"stopstart cycle {cycle}: flexptp stop returned", "flexPTP stopped" in out, out.strip()[-60:])
+        stopped = help_count(b.cmd("?", quiet=1.0, timeout=10))
+        gone = "Unknown command" in b.cmd("ptp info", quiet=1.0, timeout=10)
+        r.check(f"stopstart cycle {cycle}: flexPTP's commands gone while stopped",
+                running is not None and stopped is not None and stopped < running and gone,
+                f"{stopped} registered stopped, {running} running; ptp info {'unknown' if gone else 'still answers'}")
         loss = ping_loss(env.board_ip)
         r.check(f"stopstart cycle {cycle}: stack alive after stop (ping)", loss == 0.0, f"{loss}% loss")
         try:
@@ -415,6 +432,9 @@ def stopstart(b: Board, env: Env, r: Report) -> None:
         except RuntimeError as e:
             r.check(f"stopstart cycle {cycle}: CLI responsive after stop", False, str(e))
         b.cmd("flexptp", quiet=2.0, timeout=20)
+        again = help_count(b.cmd("?", quiet=1.0, timeout=10))
+        r.check(f"stopstart cycle {cycle}: each command registered once after restart",
+                again == running, f"{again} registered, {running} before the stop")
         got, _ = wait_master(b)
         fresh = fresh_samples(b)
         r.check(f"stopstart cycle {cycle}: PTP syncing again after restart",

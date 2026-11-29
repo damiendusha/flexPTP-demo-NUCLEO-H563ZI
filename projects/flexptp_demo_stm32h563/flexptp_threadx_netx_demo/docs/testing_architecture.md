@@ -395,7 +395,7 @@ compiler pinned by sha256, so a warning fails the build rather than a log scan (
 
 ### 5. Tool tests
 
-`tools/hil:scenarios_test` (14) pins the parsers that decide PASS or FAIL on the board — a
+`tools/hil:scenarios_test` (15) pins the parsers that decide PASS or FAIL on the board — a
 `ptp info` reply cut off mid-line once read `00a0c9` as a clock identity, and `cpp_ctor` once
 passed on the first word of `DID NOT RUN` — and the malformed-PTP packet builders. `tools/hil:swd_test` (15) drives the SWD readers over synthetic target memory laid
 out by hand, including every corruption actually found: a stack overflowed into its own heap header,
