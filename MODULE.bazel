@@ -99,8 +99,13 @@ llvm_msan_toolchain(
 )
 
 llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm", dev_dependency = True)
+# mold, not the release's lld, which needs libxml2.so.2 and ICU 74 and cannot start on CI's
+# ubuntu-26.04. mold comes from toolchains_llvm's catalogue, pinned by checksum, and needs only
+# glibc.
 llvm.toolchain(
     name = "llvm_msan",
+    linker = {"": "mold"},
+    linker_version = "3.0.0",
     llvm_version = "22.1.8",
 )
 llvm.toolchain_root(

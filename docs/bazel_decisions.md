@@ -335,7 +335,9 @@ anticipate:
   which has no official prebuilt. It is built when the repository is fetched -- about 30 s, from the
   release's source, pinned to the sha256 LLVM's release attestation names, by the clang just
   unpacked -- rather than published here as an archive. So a fetch of it needs `cmake` and `ninja`
-  on the host: the one host tool a fetch here requires, and only for that configuration.
+  on the host: the one host tool a fetch here requires, and only for that configuration. It links
+  with mold 3.0.0, from `toolchains_llvm`'s catalogue, pinned by checksum. The release's `lld` needs
+  `libxml2.so.2` and ICU 74, which a current Ubuntu no longer ships.
 
 If the graph's size becomes the problem, the alternative is an aspect of this project's own: the
 part of `rules_lint` used here is one file that builds a clang-tidy command line from `cc_common`.

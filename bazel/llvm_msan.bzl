@@ -23,6 +23,11 @@ Two things toolchains_llvm would otherwise do itself, each done differently here
   cmake and ninja on the host. libunwind is too low-level to instrument, and toolchains_llvm says
   to use the distribution's own: it replaces the one built.
 
+The release's lld is not used, here or by the toolchain: it is linked against libxml2.so.2 and
+ICU 74, which a current Ubuntu (26.04, CI's image) no longer has, and fails to start. The
+libraries built here are archives, so only CMake's checks link, with the host's ld, clang's
+default; the toolchain links with mold (MODULE.bazel).
+
 Only --config=msan resolves this toolchain, so nothing else fetches it.
 """
 
@@ -123,7 +128,6 @@ def _llvm_msan_toolchain_impl(rctx):
         "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_C_COMPILER={}/bin/clang".format(root),
         "-DCMAKE_CXX_COMPILER={}/bin/clang++".format(root),
-        "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld",
         "-DCMAKE_INSTALL_PREFIX={}/libcxx-msan".format(root),
         "-DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi;libunwind",
         "-DLLVM_USE_SANITIZER=MemoryWithOrigins",

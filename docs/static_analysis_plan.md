@@ -619,6 +619,11 @@ and 9):
   uninstrumented one, as `toolchains_llvm` says to. Host `cmake` and `ninja` are needed for that
   fetch, and the CI image has both. libc++ 22 also needs LLVM libc's `shared/` headers from the
   source.
+- **The release's `lld` is not used.** It is linked against `libxml2.so.2` and ICU 74, which a
+  fresh ubuntu-26.04 -- CI's image -- no longer has. CI found this; this machine had both left over
+  from an older release. So the toolchain links with mold 3.0.0, from `toolchains_llvm`'s own
+  catalogue and pinned by checksum, which needs only glibc. The libc++ build links only for CMake's
+  checks, because its products are archives, and uses the host's `ld`.
 
 `--config=msan` registers the toolchain through `--extra_toolchains` and enables `--features=msan`.
 It matches x86-64 Linux only, so the board's build still resolves to the ARM GCC: all twelve
