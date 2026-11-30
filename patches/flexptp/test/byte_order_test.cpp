@@ -11,6 +11,12 @@
 // So these pass without U15 in a plain build, as the firmware's behaviour always has. Under
 // --config=asan, which carries UBSan and stops at its first report, they fail without it -- that
 // is the configuration that keeps the defect out.
+//
+// And a 64-bit field, finding U18. FLEXPTP_ntohll() built the swapped bytes in a char array and
+// read it through a uint64_t pointer: misaligned for a uint64_t, and an aliasing violation. The
+// host places the array where the load happens to work, so the defect is caught on the board, by
+// the checked image (phase 7 of docs/static_analysis_plan.md), which traps on it. What is pinned
+// here is the value, so that the fix cannot change it.
 
 #include <gtest/gtest.h>
 
@@ -18,6 +24,7 @@
 #include <cstring>
 
 extern "C" {
+#include <flexptp/format_utils.h>
 #include <flexptp/msg_utils.h>
 #include <flexptp/timeutils.h>
 }
@@ -68,6 +75,13 @@ TEST(ByteOrder, U15_ATimestampIsReadFromNetworkOrder) {
     ptp_extract_timestamps(&ts, msg, 1);
     EXPECT_EQ(ts.sec, 0x692922e0);
     EXPECT_EQ(ts.nanosec, 968000000);
+}
+
+TEST(ByteOrder, U18_A64BitFieldIsReadFromNetworkOrder) {
+    // The host is little-endian, so network order is the bytes reversed.
+    EXPECT_EQ(FLEXPTP_ntohll(0x0102030405060708ULL), 0x0807060504030201ULL);
+    EXPECT_EQ(FLEXPTP_ntohll(0x8000000000000001ULL), 0x0100000000000080ULL);
+    EXPECT_EQ(FLEXPTP_htonll(FLEXPTP_ntohll(0x8899aabbccddeeffULL)), 0x8899aabbccddeeffULL);
 }
 
 }  // namespace

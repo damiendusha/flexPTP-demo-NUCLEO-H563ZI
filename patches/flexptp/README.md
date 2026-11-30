@@ -1,13 +1,13 @@
 # flexPTP patches
 
-Twelve patches against `fe4b071` (`RC1.0-26`), applied **by the Bazel fetch**.
+Thirteen patches against `fe4b071` (`RC1.0-26`), applied **by the Bazel fetch**.
 
 `//bazel/repositories.bzl` lists them in the `patches` attribute of the `new_git_repository`
 for `@flexptp`, so they are part of fetching the dependency: the patched tree is what lands in
 the repository cache, keyed by content. Nothing has to be applied by hand, and there is no
 working tree that can be pristine, patched, or neither.
 
-**Each is filed upstream, and is deleted as its pull request merges.** They
+**Each is filed upstream, or drafted for it, and is deleted as its pull request merges.** They
 are here because the firmware needs them now, not because they belong here.
 
 ## Contents
@@ -26,6 +26,7 @@ are here because the firmware needs them now, not because they belong here.
 | `0015-u15-timestamp-unsigned-shifts` | [#42](https://github.com/epagris/flexPTP/pull/42), open | `ptp_defs.h`, `msg_utils.c` | Writing and reading a timestamp shifts signed values into their sign bit -- `FLEXPTP_htonl()` on the `int32_t` nanoseconds, `<< 16` on the `int64_t` seconds -- which is undefined behaviour on nearly every timestamp. GCC produces the right bytes anyway, so nothing ever looked wrong; UBSan found it. Now shifted as `uint32_t` and `uint64_t` | host: `byte_order_test` 3/3, which under UBSan fails without it, as do `notification_test` and `rx_validation_test`; in a plain build all pass either way. Board: identical code but for register allocation in the two functions |
 | `0016-u16-cli-remove-handles` | [#41](https://github.com/epagris/flexPTP/pull/41), open | `cli_cmds.c`, `ptp_core.c`, `kalman_filter.c`, `pid_controller.c`, `debug_servo.c` | When flexPTP stops it removes its CLI commands by loop index rather than by the handles it kept, so it removes whatever sits at positions 0..N of the application's table and leaves its own; the Kalman and debug servos do the same, and with a CLI whose handles are positions the order matters too, within a module and across them. Now by handle, last registered first, and the servo before the core. Both firmwares define `CLI_REMOVE_CMD` since 2026-11-29, which this fix is what makes safe: a stop now leaves 6 commands of 26 — the application's and the port's — and a start restores each once (HIL `stopstart`) | host: `cli_hooks_test` 2/2 (both fail without: a stop leaves 8 entries for 2, a restart 27 for 20) |
 | `0017-u17-tsprint-year-boundary` | [#43](https://github.com/epagris/flexPTP/pull/43), open | `timeutils.c` | `tsPrint()`, behind the `time` command, moved to the next year only when the remainder was *more* than a year, so the first second of three years in four stayed in the year before as day 366 or 367; no month holds that day, and the uninitialised `month` was printed: 2025-01-01 00:00:00 as `367-01-2024 00:00:0`. Found by the survey of the code under `-w` (`tools/ci/vendored_warnings.py`), as `-Wmaybe-uninitialized`. Now `>=`, and `month` starts at 0 | host: `date_print_test`, 17 dates against `date -u`; 6 print wrongly without it. Board: `time` agrees with `time ns` on both firmwares; a year boundary cannot be reached there, the time being the master's |
+| `0018-u18-ntohll-memcpy` | not filed yet; drafted, branch `fix/u18-ntohll-memcpy` | `format_utils.c` | `FLEXPTP_ntohll()` built the swapped bytes in `unsigned char out[8]` and returned `*(uint64_t *)out`: a read misaligned for a `uint64_t`, and an aliasing violation. The array happened to land 8-byte aligned and the M33 loads a word-aligned doubleword anyway, so nothing showed -- until the checked image's stack canary moved it, and the UBSan trap GCC compiled in its place halted the board at the first PTP message. Found by phase 7 of `docs/static_analysis_plan.md`. Now `memcpy()` into a `uint64_t` | board: the checked images pass S8, and trapped without it; the release images are byte-identical with it. Host: `byte_order_test` pins the value, and passes either way -- the host's layout hides the defect |
 
 `0001` is no longer only ours: another flexPTP user, Michael (`emb4fun`), reproduced it
 independently with two flexPTP masters in [issue #32](https://github.com/epagris/flexPTP/issues/32)
@@ -115,7 +116,7 @@ does not tolerate drift, and an offset that `patch` forgives today is a failure 
 edit.
 
 The pull requests stay independent. Each fix is also a branch of its own, one commit off
-`fe4b071`, and the stack is the same twelve changes cherry-picked in order onto branch
+`fe4b071`, and the stack is the same thirteen changes cherry-picked in order onto branch
 `series/rc26` in the working clone. `git patch-id --stable` matches each series commit to its PR
 branch, so what the firmware builds is what would be filed.
 
@@ -137,7 +138,8 @@ C=~/git/flexPTP-fixes
 names=(0001-u1-gm-clock-identity-byte-order 0006-u6-pdelay-pcb-comment 0008-u8-delay-resp-interval
        0009-u9-teardown-unlock 0010-u10-chained-pbufs 0011-u11-teardown-order
        0012-u12-rx-length-version 0013-u13-slave-parent-only 0014-u14-notification-fifo-length
-       0015-u15-timestamp-unsigned-shifts 0016-u16-cli-remove-handles 0017-u17-tsprint-year-boundary)
+       0015-u15-timestamp-unsigned-shifts 0016-u16-cli-remove-handles 0017-u17-tsprint-year-boundary
+       0018-u18-ntohll-memcpy)
 i=0; for c in $(git -C $C rev-list --reverse fe4b071..series/rc26); do
     git -C $C format-patch --stdout --no-signature -1 "$c" > "patches/flexptp/${names[i]}.patch"; i=$((i+1))
 done

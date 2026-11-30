@@ -120,6 +120,7 @@ def _vendored_impl(_mctx):
             "//patches/flexptp:0015-u15-timestamp-unsigned-shifts.patch",
             "//patches/flexptp:0016-u16-cli-remove-handles.patch",
             "//patches/flexptp:0017-u17-tsprint-year-boundary.patch",
+            "//patches/flexptp:0018-u18-ntohll-memcpy.patch",
         ],
         remote = "https://github.com/epagris/flexPTP.git",
     )

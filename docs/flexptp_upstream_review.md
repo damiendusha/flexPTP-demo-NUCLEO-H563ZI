@@ -1,13 +1,13 @@
 # flexPTP upstream review — `RC1.0-11` to `RC1.0-26`
 
-> **Status, 2026-11-29.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Seventeen findings,
-> U1–U17: five merged upstream (U2–U5, U7); twelve are filed (#20, #26, #34–#43) and open; all
-> twelve are carried as [`//patches/flexptp`](../patches/flexptp/README.md) until
-> they merge. The current
+> **Status, 2026-11-30.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Eighteen findings,
+> U1–U18: five merged upstream (U2–U5, U7); twelve are filed (#20, #26, #34–#43) and open; U18 is
+> drafted and not yet filed; all thirteen are carried as
+> [`//patches/flexptp`](../patches/flexptp/README.md) until they merge. The current
 > table is [`tools/upstream/README.md`](../tools/upstream/README.md). This document is the record
 > of how each was found and verified, in dated sections: §1–§5 the review of `RC1.0-17`
 > (September), §6 the move to `RC1.0-26`, §7 three more fixes and the final campaign, §8 U11–U14
-> and the release/debug verification, §9 U15 and U16, §10 U17.
+> and the release/debug verification, §9 U15 and U16, §10 U17, §11 U18.
 
 **§1–§5: the review of `RC1.0-17`.** Reviewed at pin `494e644a3218c5867ee7397c1e9c019667b664b1` (`RC1.0-17`, 2026-09-07), against the
 previous pin `76aaf67` (`RC1.0-11`). Six commits, 23 files, +600/−237.
@@ -886,3 +886,32 @@ checked, on both firmwares, to agree with `time ns` converted by `date -u`. File
 The same survey found the same family in this project's own port: `PTP_SET_CLOCK` passed the seconds
 through `labs()`, as flexPTP's example ports do, which from 2038 would read the `(uint32_t)` seconds as
 negative. That one is ours and is fixed here; the example ports carry it still.
+
+## 11. Update — U18, found by the board's checked image (2026-11-30)
+
+Phase 7 of [static_analysis_plan.md](static_analysis_plan.md) builds a checked image for the bench:
+UBSan in trap mode and `-fstack-protector-strong`, on the whole image. With UBSan alone, both
+firmwares passed S8. With both, starting flexPTP halted the board in a HardFault, `UFSR.UNDEFINSTR`,
+at the first PTP message, in `FLEXPTP_ntohll()` called from `ptp_extract_header()` for the
+correction field.
+
+```c
+uint64_t FLEXPTP_ntohll(uint64_t in) {
+	unsigned char out[8] = { in >> 56, in >> 48, in >> 40, in >> 32, in >> 24, in >> 16, in >> 8, in };
+	return *(uint64_t*) out;
+}
+```
+
+That reads a char array through a `uint64_t` pointer, which is undefined behaviour twice over: the
+array is only guaranteed byte alignment, and the read breaks the aliasing rules. Alone, UBSan's
+image placed `out` 8-byte aligned. The stack protector puts its canary in the slot above any array,
+`out` moved to `sp+4`, GCC proved the load misaligned, and it compiled the trap in place of the load
+-- the function ends in `udf`. On an ordinary image the Cortex-M33 loads a word-aligned doubleword
+without complaint, which is why nothing ever showed.
+
+The fix (`0018`, branch `fix/u18-ntohll-memcpy`) copies the bytes out with `memcpy()`, which says
+the same thing and compiles to the same load: the release images of both firmwares are
+byte-identical with it. Both checked images pass S8 with it. On the host, `byte_order_test` pins
+the value; it passes either way, because the host places the array where the old read happens to
+work, so the checked image is what catches the defect. Not filed yet.
+

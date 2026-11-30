@@ -1,0 +1,51 @@
+From 982efbb032c3770646172a58c2cb863f132ad02a Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Mon, 30 Nov 2026 22:18:05 +1000
+Subject: [PATCH] FLEXPTP_ntohll: copy the bytes out, rather than read them
+ through a cast
+
+FLEXPTP_ntohll() builds the swapped value in `unsigned char out[8]` and
+returns `*(uint64_t *) out`. That is undefined behaviour twice over: a
+char array is only guaranteed byte alignment, and reading it through a
+uint64_t pointer breaks the aliasing rules. GCC happens to place the
+array 8-byte aligned, and a Cortex-M33 loads a word-aligned doubleword
+anyway, so nothing ever looked wrong.
+
+Move the array, though, and it does. Under
+-fsanitize=undefined -fsanitize-trap=undefined with
+-fstack-protector-strong as well, the canary takes the slot above the
+array, the array lands 4-byte aligned, GCC proves the load misaligned
+and compiles a trap in its place -- and the first PTP message parsed,
+through ptp_extract_header()'s correction field, halts the board.
+
+memcpy() into a uint64_t says the same thing without either problem,
+and compiles to the same load.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/flexptp/format_utils.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/flexptp/format_utils.c b/src/flexptp/format_utils.c
+index e718d06..35b8ed7 100644
+--- a/src/flexptp/format_utils.c
++++ b/src/flexptp/format_utils.c
+@@ -2,6 +2,7 @@
+ 
+ #include "format_utils.h"
+ #include <stdint.h>
++#include <string.h>
+ 
+ #define LOG_INTERVAL_LOOKUP_OFFSET (6) ///< Index associated with the 1s logarithmic interval.
+ 
+@@ -29,7 +30,9 @@ int8_t ptp_ms2logi(uint16_t ms) {
+ // Network->Host byte order conversion for 64-bit values
+ uint64_t FLEXPTP_ntohll(uint64_t in) {
+ 	unsigned char out[8] = { in >> 56, in >> 48, in >> 40, in >> 32, in >> 24, in >> 16, in >> 8, in };
+-	return *(uint64_t*) out;
++	uint64_t res; // copied out, not read through a cast: out[] is not aligned for a uint64_t
++	memcpy(&res, out, sizeof(res));
++	return res;
+ }
+ 
+ uint64_t FLEXPTP_htonll(uint64_t in) {
