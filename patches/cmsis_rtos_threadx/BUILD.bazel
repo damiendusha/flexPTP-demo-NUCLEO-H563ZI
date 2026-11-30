@@ -1,0 +1,5 @@
+# Fixes to ST's CMSIS-RTOS2 wrapper over ThreadX, attached to its fetch in
+# //bazel:repositories.bzl as the flexPTP and NetX Duo ones are. README.md says what each fixes.
+exports_files([
+    "0001-message-queue-exact-size.patch",
+])

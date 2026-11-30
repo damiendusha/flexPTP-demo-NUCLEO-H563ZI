@@ -1,0 +1,204 @@
+From 7e91a949435de4fa738408d507c9d68f03c65a39 Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Mon, 30 Nov 2026 13:09:17 +1000
+Subject: [PATCH] Message queues: copy exactly the message, from and to any
+ alignment
+
+ThreadX queues hold whole 32-bit words, so osMessageQueueNew() rounds
+msg_size up to a multiple of 4 -- and osMessageQueuePut() and
+osMessageQueueGet() then hand the caller's buffer straight to
+tx_queue_send() and tx_queue_receive(), which copy whole words. For a
+message that is not a whole number of words, put reads past the end of
+the caller's message and get writes past the end of the caller's
+buffer: with a 1-byte message, 3 bytes of whatever follows it on the
+caller's stack. And ThreadX reads and writes the buffer as ULONGs,
+where the CMSIS-RTOS2 API promises nothing about its alignment.
+
+Found by flexPTP, whose notification queue carries a 1-byte enum: under
+-fsanitize=undefined -fsanitize-trap=undefined the first put traps on
+the misaligned load in tx_queue_send().
+
+Record the real size of each queue whose message is not a whole number
+of words, in a small table (RTOS2_MSG_SIZE_TABLE_LEN entries; creating
+one more such queue fails rather than corrupting memory), and copy
+through a word-aligned buffer on put and get whenever the queue is in
+it or the caller's buffer is unaligned, touching only the message's own
+bytes. osMessageQueueGetMsgSize() reports the real size too.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ cmsis_os2.c | 119 +++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 113 insertions(+), 6 deletions(-)
+
+diff --git a/cmsis_os2.c b/cmsis_os2.c
+index c66145b..005b8fc 100644
+--- a/cmsis_os2.c
++++ b/cmsis_os2.c
+@@ -3272,6 +3272,70 @@ osStatus_t osSemaphoreDelete(osSemaphoreId_t semaphore_id)
+   *         [in] attr message queue attributes; NULL: default values.
+   * @retval message queue ID for reference by other functions or NULL in case of error.
+   */
++/* ThreadX queues hold whole 32-bit words, so osMessageQueueNew() rounds msg_size up, and a
++   message whose size is not a multiple of 4 would be copied in and out as whole words: read past
++   the end of the caller's buffer on put, and written past it on get. The caller's buffer need not
++   be word-aligned either, and ThreadX reads and writes it as ULONGs. So each queue whose message
++   is not a whole number of words is recorded here with its real size, and put and get copy
++   through a word-aligned buffer whenever the queue is in this table or the caller's buffer is not
++   aligned -- touching exactly the message's own bytes. RTOS2_MSG_SIZE_TABLE_LEN bounds how many
++   such queues can exist at once; creating one more fails rather than corrupting memory. */
++#ifndef RTOS2_MSG_SIZE_TABLE_LEN
++#define RTOS2_MSG_SIZE_TABLE_LEN 8U
++#endif
++
++static struct
++{
++  TX_QUEUE *queue_ptr;
++  ULONG msg_size;
++} MsgSizeTable[RTOS2_MSG_SIZE_TABLE_LEN];
++
++/* The size of the caller's message, in bytes: the recorded one, or the whole words ThreadX holds. */
++static ULONG MsgQueueMsgSize(const TX_QUEUE *queue_ptr)
++{
++  for (ULONG i = 0U; i < RTOS2_MSG_SIZE_TABLE_LEN; i++)
++  {
++    if (MsgSizeTable[i].queue_ptr == queue_ptr)
++    {
++      return (MsgSizeTable[i].msg_size);
++    }
++  }
++  return (queue_ptr->tx_queue_message_size * sizeof(ULONG));
++}
++
++/* Records queue_ptr's message size, or forgets it (msg_size 0). Returns TX_FALSE if full. */
++static UINT MsgQueueSetMsgSize(TX_QUEUE *queue_ptr, ULONG msg_size)
++{
++  TX_INTERRUPT_SAVE_AREA
++  UINT done = TX_FALSE;
++
++  TX_DISABLE
++  for (ULONG i = 0U; (i < RTOS2_MSG_SIZE_TABLE_LEN) && (done == TX_FALSE); i++)
++  {
++    if ((msg_size != 0U) && (MsgSizeTable[i].queue_ptr == NULL))
++    {
++      MsgSizeTable[i].msg_size = msg_size;
++      MsgSizeTable[i].queue_ptr = queue_ptr;
++      done = TX_TRUE;
++    }
++    else if ((msg_size == 0U) && (MsgSizeTable[i].queue_ptr == queue_ptr))
++    {
++      MsgSizeTable[i].queue_ptr = NULL;
++      done = TX_TRUE;
++    }
++  }
++  TX_RESTORE
++
++  return ((msg_size == 0U) ? TX_TRUE : done);
++}
++
++/* Whether a message must go through a word-aligned buffer, and how large it really is. */
++static UINT MsgQueueNeedsCopy(const TX_QUEUE *queue_ptr, const void *msg_ptr, ULONG *msg_size)
++{
++  *msg_size = MsgQueueMsgSize(queue_ptr);
++  return (((((ULONG)msg_ptr) % sizeof(ULONG)) != 0U) || ((*msg_size % sizeof(ULONG)) != 0U)) ? TX_TRUE : TX_FALSE;
++}
++
+ osMessageQueueId_t osMessageQueueNew(uint32_t msg_count, uint32_t msg_size, const osMessageQueueAttr_t *attr)
+ {
+   /* For TX_QUEUE the control block pointer is the queue identifier */
+@@ -3284,6 +3348,8 @@ osMessageQueueId_t osMessageQueueNew(uint32_t msg_count, uint32_t msg_size, cons
+   ULONG queue_size = 0U;
+   /* The message queue control block size */
+   ULONG cb_size = 0U;
++  /* The message size as asked for, before it is rounded up to whole words */
++  ULONG msg_bytes = msg_size;
+ 
+   /* Check if this API is called from Interrupt Service Routines or the msg_count
+      is equal to 0 or msg_size is equal to 0 */
+@@ -3429,7 +3495,18 @@ osMessageQueueId_t osMessageQueueNew(uint32_t msg_count, uint32_t msg_size, cons
+     msg_size = msg_size / sizeof(ULONG);
+ 
+     /* Call the tx_queue_create function to create the new message queue */
+-    if (tx_queue_create(queue_ptr, name_ptr, msg_size, queue_start, queue_size) != TX_SUCCESS)
++    UINT created = (tx_queue_create(queue_ptr, name_ptr, msg_size, queue_start, queue_size) == TX_SUCCESS) ? TX_TRUE : TX_FALSE;
++
++    /* Record its real message size if it is not a whole number of words (see MsgSizeTable). With
++       the table full, the queue is not created: it would read and write past its messages. */
++    if ((created == TX_TRUE) && ((msg_bytes % sizeof(ULONG)) != 0U) &&
++        (MsgQueueSetMsgSize(queue_ptr, msg_bytes) == TX_FALSE))
++    {
++      (void)tx_queue_delete(queue_ptr);
++      created = TX_FALSE;
++    }
++
++    if (created == TX_FALSE)
+     {
+       /* Check if the memory for message queue control block has been internally
+          allocated */
+@@ -3546,7 +3623,7 @@ uint32_t osMessageQueueGetMsgSize(osMessageQueueId_t mq_id)
+   else
+   {
+     /* Return the message size that was specified in queue creation */
+-    max_messages_size = queue_ptr->tx_queue_message_size * sizeof(ULONG);
++    max_messages_size = MsgQueueMsgSize(queue_ptr);
+   }
+ 
+   return (max_messages_size);
+@@ -3704,6 +3781,9 @@ osStatus_t osMessageQueueDelete(osMessageQueueId_t mq_id)
+     /* Call the tx_queue_delete deletes the specified message queue */
+     if (tx_queue_delete(queue_ptr) == TX_SUCCESS)
+     {
++      /* Forget its message size, if it was recorded */
++      (void)MsgQueueSetMsgSize(queue_ptr, 0U);
++
+       /* Free the already allocated memory for message queue data */
+       MemFree(queue_ptr->tx_queue_start);
+ 
+@@ -3764,8 +3844,20 @@ osStatus_t osMessageQueuePut(osMessageQueueId_t mq_id, const void *msg_ptr, uint
+   }
+   else
+   {
+-    /* Call the tx_queue_send to send a message to the specified message queue */
+-    tx_status = tx_queue_send(queue_ptr, (void *)msg_ptr, timeout);
++    /* Call the tx_queue_send to send a message to the specified message queue: from a
++       word-aligned copy holding exactly the message's bytes, if the caller's buffer is short or
++       unaligned (see MsgSizeTable). The copy outlives a blocking send: this frame does. */
++    ULONG msg_bytes;
++    if (MsgQueueNeedsCopy(queue_ptr, msg_ptr, &msg_bytes) == TX_TRUE)
++    {
++      ULONG msg_copy[TX_16_ULONG] = {0U};
++      memcpy(msg_copy, msg_ptr, msg_bytes);
++      tx_status = tx_queue_send(queue_ptr, msg_copy, timeout);
++    }
++    else
++    {
++      tx_status = tx_queue_send(queue_ptr, (void *)msg_ptr, timeout);
++    }
+     if (tx_status == TX_SUCCESS)
+     {
+       /* Return osOK in case of success */
+@@ -3827,8 +3919,23 @@ osStatus_t osMessageQueueGet(osMessageQueueId_t mq_id, void *msg_ptr, uint8_t *m
+   }
+   else
+   {
+-    /* Call the tx_queue_receive to retrieves a message from the specified message queue */
+-    tx_status = tx_queue_receive(queue_ptr, msg_ptr, timeout);
++    /* Call the tx_queue_receive to retrieves a message from the specified message queue: into a
++       word-aligned buffer, and then only the message's own bytes to the caller's, if that is
++       short or unaligned (see MsgSizeTable) -- ThreadX writes whole words. */
++    ULONG msg_bytes;
++    if (MsgQueueNeedsCopy(queue_ptr, msg_ptr, &msg_bytes) == TX_TRUE)
++    {
++      ULONG msg_copy[TX_16_ULONG];
++      tx_status = tx_queue_receive(queue_ptr, msg_copy, timeout);
++      if (tx_status == TX_SUCCESS)
++      {
++        memcpy(msg_ptr, msg_copy, msg_bytes);
++      }
++    }
++    else
++    {
++      tx_status = tx_queue_receive(queue_ptr, msg_ptr, timeout);
++    }
+     if (tx_status == TX_SUCCESS)
+     {
+       /* Return osOK in case of success */

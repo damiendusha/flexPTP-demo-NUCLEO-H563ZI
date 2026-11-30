@@ -1,0 +1,39 @@
+From b78ad26f483da8cc715893fd56c9aa9b810e7f68 Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Mon, 30 Nov 2026 11:56:24 +1000
+Subject: [PATCH] Fix signed shifts in nx_link_ethernet_header_parse()
+
+The destination and source address LSWs are assembled from UCHARs,
+which promote to int, so (data_ptr[2] << 24) shifts into the sign bit
+for any byte of 0x80 or more -- undefined behaviour in C. Every
+broadcast frame has such a byte. GCC happens to produce the right
+value, so nothing looks wrong, but under
+-fsanitize=undefined -fsanitize-trap=undefined the first ARP after
+link-up traps. Widen each byte to ULONG before shifting.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/src/nx_link.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/common/src/nx_link.c b/common/src/nx_link.c
+index 5d54d54a..a50f311f 100644
+--- a/common/src/nx_link.c
++++ b/common/src/nx_link.c
+@@ -734,14 +734,14 @@ UCHAR *data_ptr = packet_ptr -> nx_packet_prepend_ptr;
+     if (destination_msb && destination_lsb)
+     {
+         *destination_msb = (ULONG)((data_ptr[0] << 8) | data_ptr[1]);
+-        *destination_lsb = (ULONG)((data_ptr[2] << 24) | (data_ptr[3] << 16) | (data_ptr[4] << 8) | data_ptr[5]);
++        *destination_lsb = ((ULONG)data_ptr[2] << 24) | ((ULONG)data_ptr[3] << 16) | ((ULONG)data_ptr[4] << 8) | (ULONG)data_ptr[5];
+     }
+ 
+     /* Get source address.  */
+     if (source_msb && source_lsb)
+     {
+         *source_msb = (ULONG)((data_ptr[6] << 8) | data_ptr[7]);
+-        *source_lsb = (ULONG)((data_ptr[8] << 24) | (data_ptr[9] << 16) | (data_ptr[10] << 8) | data_ptr[11]);
++        *source_lsb = ((ULONG)data_ptr[8] << 24) | ((ULONG)data_ptr[9] << 16) | ((ULONG)data_ptr[10] << 8) | (ULONG)data_ptr[11];
+     }
+ 
+     /* Check VLAN tag.  */

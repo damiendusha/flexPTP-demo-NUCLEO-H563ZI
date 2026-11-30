@@ -55,6 +55,19 @@ cc_library(
 
 # Not size = "small": these enter a kernel that never returns until the test ends, and spawn
 # real pthreads.
+# ST's wrapper's message queues against the real kernel: a message is copied exactly, whatever
+# its size and alignment (patches/cmsis_rtos_threadx).
+cc_test(
+    name = "test_message_queue",
+    size = "small",
+    srcs = ["test_message_queue.cpp"],
+    copts = ["-Iprojects/flexptp_demo_stm32h563/lib/host"],
+    deps = [
+        ":host_cmsis_rtos",
+        "@googletest//:gtest",
+    ],
+)
+
 cc_test(
     name = "test_rtos_context",
     size = "medium",

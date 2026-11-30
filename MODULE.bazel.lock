@@ -355,7 +355,7 @@
     },
     "//bazel:repositories.bzl%vendored": {
       "general": {
-        "bzlTransitiveDigest": "m/jHppvvGJjz9r6KNdggTo48N8hIMqpblTo9E+lSWEM=",
+        "bzlTransitiveDigest": "zlK2MNSsf7300pXDhgqG78ovfhPzVjzV57FHJ2avsQ8=",
         "usagesDigest": "TXFRr/ekOJ4WkENAUY1PQ7JCVxHUmRqoFm+HcCVY/SY=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
@@ -382,6 +382,12 @@
             "attributes": {
               "build_file": "@@//bazel:netxduo.BUILD",
               "commit": "c690f59f9a5195c465153e90ef56b865337a8a62",
+              "patch_args": [
+                "-p1"
+              ],
+              "patches": [
+                "@@//patches/netxduo:0001-nx-link-header-parse-unsigned-shifts.patch"
+              ],
               "remote": "https://github.com/eclipse-threadx/netxduo.git"
             }
           },
@@ -390,6 +396,12 @@
             "attributes": {
               "build_file": "@@//bazel:cmsis_rtos_threadx.BUILD",
               "commit": "3b0b28a45c6eca4daaf6d640fefaa7a67aeead54",
+              "patch_args": [
+                "-p1"
+              ],
+              "patches": [
+                "@@//patches/cmsis_rtos_threadx:0001-message-queue-exact-size.patch"
+              ],
               "remote": "https://github.com/STMicroelectronics/stm32-mw-cmsis-rtos-tx.git"
             }
           },

@@ -165,3 +165,28 @@ the merge. Checked by #1120's analysis test, extended, and end to end with the f
 source whose bug exists only as built (`BUF_LEN=4` overriding a header default of 8): before,
 cppcheck reports nothing for a target with the define in `defines` or in `local_defines`; after,
 both.
+
+## The fixes the board's UBSan image found
+
+Phase 7's UBSan image ([`docs/static_analysis_plan.md`](../../docs/static_analysis_plan.md)) trapped
+twice in vendored code before it got as far as first-party code. Both fixes are carried as patches,
+each with a README, and both belong upstream. Each is one commit on a branch, in a working clone, off
+the pin. The commit message is written to serve as the PR description, as the flexPTP ones are.
+Nothing is pushed.
+
+| | Upstream | Branch | Carried as | Status (2026-11-30) |
+|---|---|---|---|---|
+| NetX Duo: `nx_link_ethernet_header_parse()` shifts a promoted `UCHAR` into the sign bit | [eclipse-threadx/netxduo](https://github.com/eclipse-threadx/netxduo) | `fix/nx-link-header-parse-shifts` (`b78ad26f`) in `~/git/netxduo-fixes`, off `c690f59` | [`patches/netxduo`](../../patches/netxduo/README.md) | **held**, not filed |
+| ST's CMSIS-RTOS2 wrapper: message queues copy whole words, past the end of a shorter message | [STMicroelectronics/stm32-mw-cmsis-rtos-tx](https://github.com/STMicroelectronics/stm32-mw-cmsis-rtos-tx) | `fix/message-queue-exact-size` (`7e91a94`) in `~/git/cmsis-rtos-tx-fixes`, off `3b0b28a` | [`patches/cmsis_rtos_threadx`](../../patches/cmsis_rtos_threadx/README.md) | **held**, not filed |
+
+Before filing either:
+
+- **The commit email**, as for BCR above: both projects check it against an agreement. NetX Duo's
+  pull requests run the Eclipse ECA check, which needs the author's address to be that of an
+  Eclipse Foundation account that has signed the ECA. ST's need a CLA signed at
+  [cla.st.com](https://cla.st.com).
+- **NetX Duo: check `master`** for a fix since the pin; the pin is `v6.5.2.202603b_rel`.
+- **ST: an issue first.** Its `CONTRIBUTING.md` asks for one before a pull request, to confirm the
+  change is in scope. The fix is also a design choice ST may prefer to make differently: a table of
+  the real sizes of queues whose message is not a whole number of words, and a bounce buffer. The
+  issue should describe the defect on its own, with the patch offered as one way to fix it.

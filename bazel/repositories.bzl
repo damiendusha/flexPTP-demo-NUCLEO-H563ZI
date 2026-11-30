@@ -44,19 +44,28 @@ def _vendored_impl(_mctx):
     # Eclipse NetX Duo. ST's fork is pinned at 6.4.0 and is missing the bounds checks tagged
     # GHSA-cf2g-j6vv-m8c5 and GHSA-c9pq-93jp-w649 in _nx_ipv4_packet_receive(), both on the
     # IPv4/DHCP receive path this firmware runs on every frame.
+    #
+    # With one fix carried, found by the board's UBSan image (phase 7 of
+    # docs/static_analysis_plan.md): //patches/netxduo/README.md.
     new_git_repository(
         name = "netxduo",
         build_file = "//bazel:netxduo.BUILD",
         commit = "c690f59f9a5195c465153e90ef56b865337a8a62",  # v6.5.2.202603b_rel = master head
+        patch_args = ["-p1"],
+        patches = ["//patches/netxduo:0001-nx-link-header-parse-unsigned-shifts.patch"],
         remote = "https://github.com/eclipse-threadx/netxduo.git",
     )
 
     # ST's CMSIS-RTOS2 wrapper over ThreadX. Ships a single .c and no header; cmsis_os2.h is
     # ARM's and lives in //third_party/CMSIS.
+    #
+    # With one fix carried, found by the board's UBSan image: //patches/cmsis_rtos_threadx/README.md.
     new_git_repository(
         name = "cmsis_rtos_threadx",
         build_file = "//bazel:cmsis_rtos_threadx.BUILD",
         commit = "3b0b28a45c6eca4daaf6d640fefaa7a67aeead54",  # v1.4.1
+        patch_args = ["-p1"],
+        patches = ["//patches/cmsis_rtos_threadx:0001-message-queue-exact-size.patch"],
         remote = "https://github.com/STMicroelectronics/stm32-mw-cmsis-rtos-tx.git",
     )
 

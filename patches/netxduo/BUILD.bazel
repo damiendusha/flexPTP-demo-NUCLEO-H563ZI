@@ -1,0 +1,5 @@
+# Fixes to Eclipse NetX Duo, attached to its fetch in //bazel:repositories.bzl as the flexPTP
+# ones are. README.md says what each fixes and where it stands upstream.
+exports_files([
+    "0001-nx-link-header-parse-unsigned-shifts.patch",
+])
