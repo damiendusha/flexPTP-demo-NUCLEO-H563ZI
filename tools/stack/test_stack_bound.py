@@ -34,6 +34,12 @@ class Frames(unittest.TestCase):
         self.assertEqual(sb.stack_effect("sub", "sp, r3"), (0, True))
         self.assertEqual(sb.stack_effect("sub.w", "sp, sp, r2"), (0, True))
 
+    def test_a_conditional_allocation_is_counted_as_if_it_ran(self):
+        self.assertEqual(sb.stack_effect("pusheq", "{r4, lr}"), (8, False))
+        self.assertEqual(sb.stack_effect("subne", "sp, #16"), (16, False))
+        self.assertEqual(sb.stack_effect("subne", "r5, #1"), (0, False))
+        self.assertEqual(sb.stack_effect("subs", "r0, #1"), (0, False))
+
     def test_what_gives_stack_back_takes_none(self):
         for mnem, ops in (("add", "sp, #16"), ("pop", "{r4, pc}"), ("mov", "sp, r7"),
                           ("ldr", "r3, [sp, #4]"), ("str", "r3, [sp, #4]"), ("sub", "r0, sp, #8")):
@@ -172,6 +178,21 @@ class Layout(unittest.TestCase):
         img2 = sb.Image(sym, img.insns, {})
         self.assertIn("c", img2.funcs["h"].calls)
         self.assertFalse(img2.outside)
+
+    def test_a_branch_into_another_functions_middle_counts_all_of_it(self):
+        # libgcc's soft-float entry points jump into __adddf3's shared tail.
+        img = image({"a": [("push", "{lr}"), ("b.n", "<b>")],
+                     "b": [("push", "{r4, lr}"), ("sub", "sp, #32"), ("bx", "lr")]})
+        b = img.funcs["b"].addr
+        insns = [(ad, m, (f"{b + 4:x} <b+0x4>" if m == "b.n" else o), p) for ad, m, o, p in img.insns]
+        img2 = sb.Image(img.symbols, insns, {})
+        self.assertIn("b", img2.funcs["a"].calls)
+        self.assertEqual(analyse(img2, {}).depth("a")[0], 4 + 8 + 32)
+
+    def test_a_call_into_no_function_is_reported(self):
+        img = image({"a": [("push", "{lr}"), ("bl", "<a>")]})
+        insns = [(ad, m, ("9999000 <somewhere>" if m == "bl" else o), p) for ad, m, o, p in img.insns]
+        self.assertTrue(sb.Image(img.symbols, insns, {}).outside)
 
     def test_names_at_one_address_are_one_function(self):
         img = image({"Default_Handler": [("b.n", "<Default_Handler>")]})

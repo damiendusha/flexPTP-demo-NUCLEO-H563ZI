@@ -229,6 +229,7 @@ UART_RxISR_16BIT_FIFOEN = ["@uart_callbacks"]
 # newlib.
 __libc_init_array = ["@init_array"]
 __libc_fini_array = ["@fini_array"]
+deregister_tm_clones = []         # _ITM_deregisterTMCloneTable, a weak reference that is NULL
 _strtod_l = ["__ascii_mbtowc"]
 
 # Functions whose address is taken but that no indirect call in the image reaches, each with why.

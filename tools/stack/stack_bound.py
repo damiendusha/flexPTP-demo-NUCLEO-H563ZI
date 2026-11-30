@@ -9,8 +9,8 @@ and how to keep the table. In short:
   frames      each function's, from its own instructions: every push, vpush, `sub sp, #n` and
               pre-indexed store to sp, added up. Added up rather than followed, so a function
               with two epilogues or a shrink-wrapped prologue is never under-counted.
-  calls       `bl` and `blx` to an address, and `b` to the start of another function (a tail
-              call). An indirect call -- `blx rN`, `bx rN`, a load into pc -- is resolved
+  calls       `bl` and `blx` to an address, and `b` into another function (a tail call, or a
+              jump into its shared tail). An indirect call -- `blx rN`, `bx rN`, a load into pc -- is resolved
               through the table, which lists for each function that makes one every function it
               can reach that way.
   threads     each thread's entry, from the table, with its stack. On top of its deepest call
@@ -78,9 +78,22 @@ def reg_count(lst: str) -> int:
     return n
 
 
+CONDS = ("eq", "ne", "cs", "hs", "cc", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al")
+ALLOCATING = ("push", "vpush", "stmdb", "stmfd", "vstmdb", "sub", "subw")
+
+
+def unconditional(m: str) -> str:
+    """`pusheq` as `push`: an instruction in an IT block, with its condition dropped. Only for the
+    mnemonics that take stack, so that `subs` or `bls` are not mistaken for one."""
+    if m[-2:] in CONDS and m[:-2] in ALLOCATING:
+        return m[:-2]
+    return m
+
+
 def stack_effect(mnem: str, ops: str) -> "tuple[int, bool]":
-    """(bytes this instruction takes from sp, whether it moves sp by a run-time amount)."""
-    m = mnem.split(".")[0]
+    """(bytes this instruction takes from sp, whether it moves sp by a run-time amount). A
+    conditional one is counted as if it always ran."""
+    m = unconditional(mnem.split(".")[0])
     if m == "push" or (m in ("stmdb", "stmfd") and ops.startswith("sp!")):
         return 4 * reg_count(ops[ops.index("{"):]), False
     if m in ("vpush", "vstmdb") and (m == "vpush" or ops.startswith("sp!")):
@@ -249,11 +262,15 @@ class Image:
                 f.indirect += 1
             elif kind in ("call", "tail"):
                 callee = self.containing(tgt)
-                if callee is None or callee == fn:
+                if callee is None:
+                    self.outside.append(addr)   # a call to an address in no function
                     continue
-                if kind == "tail" and self.funcs[callee].addr != tgt:
-                    continue    # a branch into another function's middle is not a call
-                f.calls.add(callee)
+                # A branch into another function's middle counts as a call to all of it: libgcc's
+                # soft-float entry points jump into __adddf3's shared tail, and that tail's pushes
+                # and calls are part of the caller's chain. A function's depth, every push it has
+                # and its deepest call, bounds an entry anywhere in it.
+                if callee != fn:
+                    f.calls.add(callee)
 
 
 def call_target(mnem: str, ops: str) -> "int | None":
@@ -409,8 +426,8 @@ class Analysis:
         rows.append(self._main_stack(margin))
         self._account()
         if self.img.outside:
-            self.problems.add(f"{len(self.img.outside)} instruction(s) that move sp or branch are in no "
-                              f"function, the first at {self.img.outside[0]:#x}")
+            self.problems.add(f"{len(self.img.outside)} instruction(s) that move sp, branch or call are "
+                              f"in no function or call into none, the first at {self.img.outside[0]:#x}")
         return rows
 
     def _row(self, name: str, bound: int, stack: int, margin: float, path: "list[str]") -> dict:
@@ -506,8 +523,14 @@ class Analysis:
 # ---------------------------------------------------------------------------------------------
 
 def section_words(objdump: str, elf: str) -> "dict[int, int]":
-    """Every aligned 32-bit word of the image's allocated sections, by address."""
-    text = subprocess.run([objdump, "-s", elf], check=True, capture_output=True, text=True).stdout
+    """Every aligned 32-bit word of the image's allocated sections, by address. Only those: a dbg
+    image's DWARF is full of code addresses, and none of them is a pointer the code can call."""
+    headers = subprocess.run([objdump, "-h", elf], check=True, capture_output=True, text=True).stdout
+    lines = headers.splitlines()
+    alloc = [lines[i].split()[1] for i in range(len(lines) - 1)
+             if lines[i].strip()[:1].isdigit() and "ALLOC" in lines[i + 1]]
+    args = [objdump, "-s"] + [x for sec in alloc for x in ("-j", sec)] + [elf]
+    text = subprocess.run(args, check=True, capture_output=True, text=True).stdout
     out = {}
     for line in text.splitlines():
         m = re.match(r"^ ([0-9a-f]{4,8}) ((?:[0-9a-f]{2,8} ?){1,4})", line)
