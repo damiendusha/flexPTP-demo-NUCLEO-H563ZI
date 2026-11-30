@@ -373,6 +373,36 @@ cc_feature(
     requires_any_of = [":analyze_requested"],
 )
 
+# UBSan in trap mode -- phase 7 of docs/static_analysis_plan.md. Each check -fsanitize=undefined
+# compiles in becomes a `udf` instruction instead of a call into a runtime library, which the board
+# does not have: undefined behaviour on the board's own code generation is then a UsageFault,
+# escalated to HardFault, and fault_report() prints the PC of the check, whose line addr2line
+# gives. The whole image, vendored code included: its undefined behaviour runs on the same core,
+# and the first run found some in NetX Duo (patches/netxduo).
+#
+#   bazel build --config=dbg --features=ubsan_trap <firmware>
+#
+# UBSAN_TRAP tells fault_report() to say what UFSR.UNDEFINSTR means in this image. And
+# -Wsign-conversion stays a warning here: the instrumentation turns a shift GCC otherwise folds into
+# one it does not, in CMSIS's mpu_armv8.h, which the ordinary builds -- where every warning is an
+# error -- compile without a word.
+cc_args(
+    name = "ubsan_trap",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    args = [
+        "-fsanitize=undefined",
+        "-fsanitize-trap=undefined",
+        "-DUBSAN_TRAP=1",
+        "-Wno-error=sign-conversion",
+    ],
+)
+
+cc_feature(
+    name = "ubsan_trap_feature",
+    args = [":ubsan_trap"],
+    feature_name = "ubsan_trap",
+)
+
 cc_toolchain(
     name = "arm_none_eabi_cortex_m33",
     args = [
@@ -393,6 +423,7 @@ cc_toolchain(
         ":analyze_feature",
         ":first_party_analysis_feature",
         ":first_party_warnings_feature",
+        ":ubsan_trap_feature",
         # Produces the .map alongside the ELF, using the link action's own output path. This is
         # what makes -Wl,-Map= expressible at all: a cc_binary cannot declare the extra output
         # and $(RULEDIR) is not available in linkopts.

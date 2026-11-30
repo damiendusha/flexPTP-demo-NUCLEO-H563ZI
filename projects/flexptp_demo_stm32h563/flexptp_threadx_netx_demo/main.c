@@ -514,6 +514,12 @@ void fault_report(const uint32_t *frame, const char *name) {
         serial_io_panic_write("\n  MMFSR.MMARVALID - faulting address = ");
         panic_write_hex32(SCB->MMFAR);
     }
+#if defined(UBSAN_TRAP)
+    /* In an image built with --features=ubsan_trap, every undefined-behaviour check is a `udf`. */
+    if ((cfsr & (1UL << 16)) != 0U) {
+        serial_io_panic_write("\n  UFSR.UNDEFINSTR - a UBSan check failed at PC: addr2line -e <elf> <PC> gives the line.");
+    }
+#endif
 
     serial_io_panic_write("\nHalted.\n");
 
