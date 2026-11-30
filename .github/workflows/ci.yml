@@ -31,12 +31,12 @@ jobs:
             cxx_rules: //tools/ci:cxx_rules_freertos_test
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Keyed on the lockfile, which pins the module graph, and on MODULE.bazel, which pins the
       # compiler by sha256 and the vendored trees by commit.
       - name: Cache Bazel
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/bazel
           key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
@@ -55,7 +55,7 @@ jobs:
       - name: Check the C++ rules on this image
         run: bazel test --config=${{ matrix.config }} ${{ matrix.cxx_rules }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}-${{ matrix.config }}
           path: |
@@ -76,14 +76,14 @@ jobs:
     name: Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Its own key, not the Build jobs': actions/cache saves a key once, by whichever job finishes
       # first, and that was always a firmware build. So after every MODULE.bazel change this job
       # restored a cache that had never held ST's OpenOCD, fetched it afresh and rebuilt it -- the
       # fetch that once came back without jimtcl (//bazel:openocd.bzl).
       - name: Cache Bazel
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/bazel
           key: bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
@@ -119,12 +119,12 @@ jobs:
     name: Sanitizers (ASan, LSan, UBSan)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Its own key: actions/cache saves a key once, so sharing the Tests job's would leave the
       # sanitizer builds, which are different actions, never cached.
       - name: Cache Bazel
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/bazel
           key: bazel-asan-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
@@ -148,10 +148,10 @@ jobs:
     name: MemorySanitizer
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache Bazel
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/bazel
           key: bazel-msan-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
@@ -178,10 +178,10 @@ jobs:
     name: Lint (clang-tidy, cppcheck)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache Bazel
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/bazel
           key: bazel-lint-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
@@ -194,5 +194,5 @@ jobs:
     name: Docs cross-references
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 tools/ci/check_docs_links.py
