@@ -60,7 +60,11 @@ _estack = ORIGIN(SRAM1) + LENGTH(SRAM1);    /* end of SRAM1 */
  * demonstrated it -- the console thread wedged after seven commands, because newlib's strtod
  * does not tolerate an allocation failure. See the note in Src/sysmem.c. */
 _Min_Heap_Size = 0x2000;     /* 8 KB; measured peak is 3 600 B -- see above */
-_Min_Stack_Size = 0x800; /* required amount of stack */
+/* The main stack: the reset path, and then every interrupt that can be active at once. 3 KB
+ * because the static bound of phase 7 of docs/static_analysis_plan.md puts the FreeRTOS release
+ * image at 2 128 bytes, over the 2 KB this was, before its 10% margin; the ThreadX image at
+ * 1 768. tools/stack/ checks it on every build, against this symbol. */
+_Min_Stack_Size = 0xC00; /* required amount of stack */
 
 /* Specify the memory areas */
 MEMORY

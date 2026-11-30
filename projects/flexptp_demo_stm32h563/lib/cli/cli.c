@@ -14,7 +14,10 @@
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
 
 // ----- TASK PROPERTIES -----
-#define CLI_STACK_SIZE (2048)
+/* 2.5 KB because the static bound of phase 7 of docs/static_analysis_plan.md puts the CLI at up
+ * to 2 016 bytes, over 2 KB less its 10% margin. The deepest chain is a command that leaves a
+ * multicast group, through the network driver; tools/stack/ checks it on every build. */
+#define CLI_STACK_SIZE (2560)
 #define CLI_TASK_NAME ("cli")
 static osThreadId_t sTH;     // task handle
 void task_cli(void *pParam); // task routine function
