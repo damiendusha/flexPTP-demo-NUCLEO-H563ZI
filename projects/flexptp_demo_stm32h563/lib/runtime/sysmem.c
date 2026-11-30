@@ -21,6 +21,7 @@
  */
 
 /* Includes */
+#include <cmsis_compiler.h> // __disable_irq
 #include <errno.h>
 #include <stdint.h>
 
@@ -117,6 +118,10 @@ void *_sbrk(ptrdiff_t incr)
      * appears that CAN handle ENOMEM, this is the line to reconsider. */
     errno = ENOMEM;
 
+    /* Interrupts off, as every other panic path: _sbrk() runs in a thread, and with interrupts on
+     * the console's DMA and thread interleave with the polled write (measured with the stack
+     * protector's report, runtime/stack_protector.c). */
+    __disable_irq();
     serial_io_panic_write("\n\n*** FATAL: C heap exhausted\n"
                           "Halted. Raise _Min_Heap_Size in stm32h563zitx_FLASH.ld; `osinfo`\n"
                           "reports the high-water mark against the current size.\n");

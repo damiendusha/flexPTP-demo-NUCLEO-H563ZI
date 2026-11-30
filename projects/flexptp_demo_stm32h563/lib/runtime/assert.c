@@ -13,6 +13,7 @@
  * channel, as the heap and the fault handlers do, and halts.
  */
 #include <assert.h>
+#include <cmsis_compiler.h> // __disable_irq
 #include <stddef.h>
 
 #include "standard_output/serial_io.h"
@@ -33,6 +34,11 @@ static void panic_write_dec(int value) {
 }
 
 void __assert_func(const char *file, int line, const char *func, const char *expr) {
+    /* Interrupts off first, as every panic path here does: an assert fails in a thread, and with
+     * interrupts on, the console's DMA and thread go on beside the polled write and chop the
+     * message into whatever else was being printed. Measured exactly that way with the stack
+     * protector's report, in stack_protector.c. */
+    __disable_irq();
     serial_io_panic_write("\n\n*** FATAL: assertion failed: ");
     serial_io_panic_write((expr != NULL) ? expr : "?");
     serial_io_panic_write("\n  at ");
