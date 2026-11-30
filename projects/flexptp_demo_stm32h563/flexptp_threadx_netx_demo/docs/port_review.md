@@ -96,6 +96,7 @@ finding came from before trusting how it was established**:
 | **Hardware bring-up** | **F51–F66 (16)** | **Executing on the target; SWD register reads, console captures and `tcpdump`** |
 | Independent review | F67–F79 (13) | Two later review passes over the tree, by more than one model |
 | ThreadX/NetX Duo port | F80 (1) | The S6 bench session — and the only finding here with no N-number, for that reason |
+| Static analysis, on the board | F81–F83 (3) | The UBSan image of phase 7 of [static_analysis_plan.md](../../../../docs/static_analysis_plan.md): not a UB report, but its slower code under `ptp_flood`, then a trace read over SWD |
 
 The third phase is the one that changed the most conclusions. It produced the two defects
 that were invisible to both earlier phases (F51's byte-access fault, F52's init ordering),
@@ -206,6 +207,9 @@ of them blocking. Reviewing a port and building it are not substitutes for each 
 | F78 | Two configuration statements that did not hold | **RESOLVED** [N15, N16] | the same class as NX-03, which corrected a third |
 | F79 | The flash figure is not reproducible across build directories | **documented** [N17] | compare deltas, not absolutes |
 | F80 | **flexPTP's heartbeat cannot be enqueued from ThreadX's timer thread** | **RESOLVED** | `patches/flexptp/0004`; pinned by a host test against a real kernel |
+| F81 | **`ETHHW_ProcessRx()`'s backward scan had no bound** — a ring filled before the interrupt ran sent it round for ever, inside the interrupt | **RESOLVED** | found by `ptp_flood` on the UBSan image; host-tested |
+| F82 | **A context slot the receive thread still held was taken as written** — the frame went up unstamped and its timestamp was orphaned | **RESOLVED** | the "designed" strays under a flood; 0 after the fix; host-tested |
+| F83 | **A restored descriptor could be filled before its in-flight marker was cleared** — the frame was passed over for good, and a flood stopped reception | **RESOLVED** | found by trace on the UBSan image; host-tested; `ptp_flood` passes |
 
 **Every finding is tracked.** F33 and F34 are recorded here only because they are
 observations about upstream code that require no action — noted so a future reader does not
@@ -1692,6 +1696,13 @@ sign of the other source.
 **F80** has no N-number because it was not found by review at all. It came out of the S6 bench
 session of the ThreadX/NetX Duo port, and it is why `patches/flexptp/0004` exists.
 
+**F81–F83** have none either. They came out of phase 7 of
+[static_analysis_plan.md](../../../../docs/static_analysis_plan.md), which runs the HIL suite
+against a whole-image UBSan build. Neither is undefined behaviour. The instrumented code is
+slower, and under `ptp_flood` that held the FreeRTOS firmware's receive interrupt long enough to
+open three defects in `mac_drv.c` that the ordinary images survive. Both drivers share that file, so
+both firmwares carried both.
+
 ### F67 — the console FIFO could not tell full from empty *(RESOLVED)* [N1, N7]
 
 `BFifo` derived occupancy from its two indices alone:
@@ -2301,6 +2312,88 @@ Worth reporting upstream. The FreeRTOS branch has the same shape — `xQueueSend
 portMAX_DELAY)` from the timer service task risks deadlocking it rather than failing cleanly —
 but only the CMSIS-RTOS2 branch is patched here, because that is the one this port exercises
 and the one that was measured.
+
+### F81 — `ETHHW_ProcessRx()`'s backward scan had no bound *(RESOLVED)*
+
+`ETHHW_ProcessRx()` finds where to start by stepping back from the DMA's current descriptor while
+the one before it needs processing. Nothing bounded that walk. When the DMA had filled every
+descriptor before the interrupt ran, every one needed processing, and the scan went round the
+ring for ever, inside the receive interrupt. Nothing else on the board ran again: no console, no
+ping, no PTP.
+
+The UBSan image's slower code let `ptp_flood` fill the ring like that on the FreeRTOS firmware.
+The ordinary images empty it too quickly to get there, which is why the flood had always passed.
+
+#### Fixed
+
+At most once round the ring. If every descriptor needs processing, the DMA has stopped at the
+one it found still owned, which is the oldest, and that is the start.
+`RxRing.DrainsAFullRingAndReturns` fills the ring and fails, on an alarm, without the bound;
+`RxRing.DrainsARingWithOneDescriptorFree` covers the case beside it.
+
+### F82 — a context slot the receive thread still held was taken as written *(RESOLVED)*
+
+`ETHHW_ProcessRx()` pairs a data descriptor whose `TSA` is set with the context descriptor in
+the next slot. NX-01 made that a test, not an assumption. If the DMA still owns the slot, the
+frame waits. If we own it and it carries `CTXT`, the two pair. If we own it and it does not, the
+frame goes up unstamped.
+
+"We own it" meant OWN clear, and OWN is clear on a descriptor the receive thread is still
+holding, too. Under a flood the thread falls a ring behind. A timestamped frame can then take
+the last free slot while its context slot, the next one, is still queued with the thread,
+holding an older frame. The DMA waits for it back to write the timestamp there. The driver took
+it as written. The older frame there is not a context descriptor, so the new frame went up
+unstamped (`strayTsa`). When the thread returned the slot, the DMA wrote the timestamp into it,
+with no frame left in front of it (`strayCtx`).
+
+That is why the two counters came back equal under every flood. `mac_drv.h` had put that down
+to RBU and called it designed behaviour, NX-01 working as intended. It was this defect. The UBSan
+image moved them by 3 008 and 3 009 in 120 s of `ptp_flood`.
+
+#### Fixed
+
+The context slot has to need processing — owned by us **and** not in flight — or the frame waits
+for it, as it does for the DMA. The thread returns the slot, the DMA finishes the frame, and the
+receive interrupt that follows retries. After the fix the same flood moves both strays by 0, and
+`rx.ts_deferred` by 100 676. `RxRing.WaitsForAContextSlotTheReceiveThreadStillHolds` builds the
+ring state and fails without the fix. The Ethernet model now refuses to write a descriptor the
+application owns, because the DMA never does, so no test can build a ring the hardware would
+not.
+
+### F83 — a restored descriptor could be filled before its in-flight marker was cleared *(RESOLVED)*
+
+With F81 and F82 fixed, the FreeRTOS UBSan image still failed `ptp_flood`, and differently: 100% ping
+loss afterwards, and no reception at all from then on. Over SWD, all 24 receive descriptors held
+frames nothing had processed, none in flight, and the receive queue was empty. The DMA was
+waiting at the oldest slot to write the newest frame's context descriptor, so that frame could
+not complete, and no receive interrupt was coming. Nothing more was received:
+no ping, no ARP, no Sync. The interrupt was enabled and not pending, and the CPU was idle.
+
+A trace of each ETH interrupt and each `ETHHW_ProcessRx()` call, kept in RAM and read over SWD
+after the stall, showed how it got there. From one point on, every receive interrupt found the
+descriptor just behind the DMA's position still marked in flight. The backward scan stops at
+such a descriptor, so the call returned with nothing delivered. Each lap of the ring left more
+frames behind the marker, until it was full.
+
+`ETHHW_RestoreRXDesc()` sets OWN first and clears `inFlight` second. That order is F61's, chosen
+so that an interrupt between the two sees OWN and skips the descriptor rather than re-delivering
+its old frame. It assumed nothing else could act in between. The DMA can. The receive thread
+returns a frame's data descriptor and then, at once, its context slot. The first restore's poll
+demand sets the DMA filling the data slot, and it reached the context slot just as the second
+restore set OWN on it. It wrote the context descriptor and raised the receive interrupt, which
+preempted the thread before it had cleared the marker. The interrupt found a new descriptor
+marked as already queued, and passed over it. Nothing came back for it. It took the UBSan image's
+slower code to make the window that wide.
+
+#### Fixed
+
+Neither order of the two stores is safe on its own, so the receive interrupt is held off across
+both: PRIMASK, saved and restored, because the function runs in the receive thread and in the
+receive interrupt alike, under either kernel. With that, `ptp_flood` passes on the UBSan image:
+120 s at 78.4 Mbit/s, 0% ping loss afterwards and PTP back in sync.
+`RxRing.HoldsInterruptsOffWhileItRestoresADescriptor` checks the mask at the barrier inside the
+handoff, and fails without it. That the DMA and the interrupt really race there is the bench's to
+show; the host model does not run concurrently.
 
 ---
 

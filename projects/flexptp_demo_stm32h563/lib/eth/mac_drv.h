@@ -114,9 +114,8 @@ bool ETHHW_Transmit(ETH_TypeDef *eth, const uint8_t *buf, uint16_t len, uint8_t 
 void ETHHW_ProcessRx(ETH_TypeDef *eth);
 void ETHHW_RestoreRXDesc(ETHHW_DescFull *bd);
 
-/* Receive-timestamp pairing anomalies. Zero on an UNSATURATED link; see the note below the
- * list for what a saturated one does, because it is not a fault and the harness has to know
- * the difference.
+/* Receive-timestamp pairing anomalies. All three are zero on a healthy bench; see the note
+ * below the list for what a flood does, because the harness has to know the difference.
  *
  *   deferred  a frame whose context descriptor the DMA had not written yet; retried on the
  *             next receive interrupt rather than stamped with whatever the slot held (NX-01)
@@ -126,19 +125,19 @@ void ETHHW_RestoreRXDesc(ETHHW_DescFull *bd);
  *             is not one. The frame is delivered UNSTAMPED, so this one costs a receive
  *             timestamp -- which is why it is counted apart from strayCtx
  *
- * strayCtx and strayTsa were a single counter until a saturation flood drove it to 20% of
- * received frames and it could not say which arm had fired. They then came back EQUAL, which
- * is the tell: they are two halves of one event. Under sustained saturation the DMA reports
- * RBU (receive ring exhausted) -- measured at 249 604 DMA error interrupts in 20 s at
- * 78 Mbit/s -- and a data descriptor gets separated from the context descriptor carrying its
- * timestamp. The frame is then delivered unstamped (strayTsa) and its orphaned context
- * descriptor is later skipped and restored (strayCtx).
+ * Under a flood, deferred counts in the hundreds of thousands, and that is not a fault. The
+ * receive thread falls a ring behind, and a timestamped frame's context slot is then often one
+ * it still holds; the frame waits for it, as it would for the DMA.
  *
- * That is the DESIGNED behaviour, not a defect: NX-01 exists precisely so a frame the MAC did
- * not stamp is delivered with a visible zero rather than with whatever the descriptor slot
- * held. What it costs is a receive timestamp, which PTP tolerates. So these are zero on a
- * healthy bench and non-zero under a flood, and `check_counters` in tools/hil/ therefore runs
- * before `ptp_flood`, never after.
+ * The two strays should stay at zero under a flood as well, and until phase 7 of
+ * docs/static_analysis_plan.md they did not. They were one counter until a saturation flood
+ * drove it to 20% of received frames; split, they came back EQUAL, two halves of one event. That
+ * was put down to RBU and recorded here as designed behaviour. It was a defect: the driver took
+ * a context slot the thread still held as written, delivered the frame unstamped (strayTsa), and
+ * left the timestamp the DMA later wrote there orphaned (strayCtx). On the board's UBSan image,
+ * 120 s of ptp_flood moved them by 3 008 and 3 009 before the fix, and by 0 after, with deferred
+ * at 100 676. `check_counters` in tools/hil/ runs before `ptp_flood`, never after, for deferred's
+ * sake.
  *
  * Counted in interrupt context and read from a thread. Any pointer may be NULL. */
 void ETHHW_GetRxCtxCounters(uint32_t *pDeferred, uint32_t *pStrayCtx, uint32_t *pStrayTsa);

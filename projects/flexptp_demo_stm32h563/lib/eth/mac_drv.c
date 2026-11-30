@@ -294,6 +294,26 @@ void ETHHW_RestoreRXDesc(ETHHW_DescFull *bd) {
         return;
     }
 
+    /* The handoff is two stores, OWN and the in-flight marker, and neither order is safe
+     * against the receive interrupt on its own, so it cannot run between them.
+     *
+     * Marker first, and an interrupt in between sees the old frame as free and fresh, and
+     * delivers it again (F61). Ownership first, and the DMA can fill the descriptor before
+     * the marker is cleared. Its receive interrupt then preempts the thread in between, finds
+     * a new frame marked as already queued, and passes over it, and nothing comes back for it.
+     * That was measured. The receive thread returns a frame's data descriptor and then, at
+     * once, its context slot; the first restore's poll demand sets the DMA filling the data
+     * slot, and it reached the context slot just as the second restore handed it over. Under
+     * ptp_flood every receive interrupt found the descriptor behind the DMA's position still
+     * marked, the ring filled with frames nothing had looked at, and the board never received
+     * again. It took the UBSan image's slower code to open the window that far (phase 7 of
+     * docs/static_analysis_plan.md).
+     *
+     * PRIMASK, saved and restored, because this runs in the receive thread and in the
+     * receive interrupt alike, under either kernel. */
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+
     bd->desc.DES0 = bd->ext.bufAddr; // store Buffer 1 address
 
     // The buffer address must be visible to the DMA before the descriptor is handed over.
@@ -302,11 +322,11 @@ void ETHHW_RestoreRXDesc(ETHHW_DescFull *bd) {
     __DMB();
 
     bd->desc.DES3 = 0 | ETH_DMARXNDESCRF_OWN | ETH_DMARXNDESCRF_IOC | ETH_DMARXNDESCRF_BUF1V; // set flags: OWN, IOC, BUF1V
-
-    // Clear the in-flight marker only AFTER ownership has gone back to the DMA. The reverse
-    // order leaves a window in which an RX interrupt sees the descriptor as free and fresh
-    // and re-delivers a stale frame; this order makes it see OWN set, and skip it.
     bd->ext.inFlight = 0;
+
+    if (primask == 0U) {
+        __enable_irq();
+    }
 
     /* Receive poll demand.
      *
@@ -483,9 +503,22 @@ void ETHHW_ProcessRx(ETH_TypeDef *eth) {
 
     // get the first unprocessed descriptor (oldest one). An in-flight descriptor is a hard
     // boundary: it is older than anything fresh, so stopping there is the correct start.
-    while (ETHHW_DESC_NEEDS_PROCESSING(bd_prev)) {
+    //
+    // At most once round the ring. When the DMA has filled every descriptor before this runs,
+    // every one needs processing, and an unbounded scan went round for ever -- inside the
+    // receive interrupt, so the board stopped answering anything. Found on the board by the
+    // UBSan image under ptp_flood, whose slower code let the flood fill the ring. The DMA has
+    // then stopped on the oldest -- the descriptor it found still owned, which is the current
+    // one -- so that is the start.
+    ETHHW_DescFull *const current = bd;
+    uint16_t back = 0;
+    while ((back < (uint16_t)(ringLen - 1U)) && ETHHW_DESC_NEEDS_PROCESSING(bd_prev)) {
         bd = bd_prev;
         bd_prev = ETHHW_DESC_PREV(ring, ringLen, bd);
+        back++;
+    }
+    if ((back == (uint16_t)(ringLen - 1U)) && ETHHW_DESC_NEEDS_PROCESSING(current)) {
+        bd = current;
     }
 
     // iterate over unprocessed descriptors
@@ -543,8 +576,16 @@ void ETHHW_ProcessRx(ETH_TypeDef *eth) {
              * retry later"). Deferring is safe here: the descriptor stays application-owned
              * and unmarked, so the backward scan above picks it up on the next receive
              * interrupt -- and the DMA cannot advance past the context slot without writing
-             * it, so nothing newer can overtake it in the meantime. */
-            if (!ETHHW_DESC_OWNED_BY_APPLICATION(bd_next)) {
+             * it, so nothing newer can overtake it in the meantime.
+             *
+             * Owned by the application is not enough either. When the receive thread has
+             * fallen a ring behind, the context slot can be one it still holds: queued, so
+             * application-owned, but holding an older frame, and the DMA is waiting for it
+             * back to write this frame's timestamp. Taken as written, the frame went up
+             * unstamped and the timestamp that arrived later was left orphaned; that was
+             * every strayTsa/strayCtx pair a flood produced. The thread does return it, the
+             * DMA then finishes the frame, and the receive interrupt that follows retries. */
+            if (!ETHHW_DESC_NEEDS_PROCESSING(bd_next)) {
                 sRxCtxDeferred++;
                 break;
             }

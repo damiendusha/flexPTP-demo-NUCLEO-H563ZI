@@ -3,14 +3,16 @@
  * mac_drv.c uses it for the interrupt-masking primitives around its critical section and
  * the two barriers on the descriptor-ownership handoff.
  *
- * The barriers are no-ops here and that is a real limitation, not an oversight: x86 has a
+ * The barriers order nothing here, and that is a real limitation, not an oversight: x86 has a
  * different memory model and the host build cannot say anything about whether the target's
  * __DSB() is correctly placed. Ordering bugs of that kind stay on the bench. What the host
- * CAN test is the logic either side of them.
+ * CAN test is the logic either side of them, and what holds at the barrier itself, through
+ * host_dmb_hook.
  */
 #ifndef HOST_SHIM_CMSIS_COMPILER_H
 #define HOST_SHIM_CMSIS_COMPILER_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Modelled so the driver's save/restore critical section behaves as it does on target:
@@ -45,8 +47,17 @@ static inline void __enable_irq(void) { host_primask = 0U; }
 extern uint32_t host_fake_ipsr;
 static inline uint32_t __get_IPSR(void) { return host_fake_ipsr; }
 
+/* A test may act at __DMB(), which in mac_drv.c falls inside the receive-descriptor handoff:
+   the moment at which, on the target, the DMA or an interrupt could next see the descriptor.
+   NULL unless a test sets it; host_mmio_reset() clears it. Defined in host_mmio.c. */
+extern void (*host_dmb_hook)(void);
+
 static inline void __DSB(void) {}
-static inline void __DMB(void) {}
+static inline void __DMB(void) {
+    if (host_dmb_hook != NULL) {
+        host_dmb_hook();
+    }
+}
 static inline void __ISB(void) {}
 static inline void __NOP(void) {}
 

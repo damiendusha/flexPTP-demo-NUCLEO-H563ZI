@@ -227,7 +227,7 @@ Two things it is normal to see, and neither is a failure:
 
 | | |
 |---|---|
-| `rx.ts_stray` in the hundreds of thousands | the DMA reports RBU (receive ring exhausted) and a frame is separated from the context descriptor carrying its timestamp; the frame is delivered unstamped, which is what NX-01 is for. See `//projects/flexptp_demo_stm32h563/lib/eth/mac_drv.h` |
+| `rx.ts_deferred` in the hundreds of thousands | the receive thread falls a ring behind, and a timestamped frame's context slot is then often one it still holds; the frame waits for it rather than going up unstamped. `rx.ts_stray` stays at zero: it counts the frames that did go up unstamped, which until phase 7 of `docs/static_analysis_plan.md` was a defect, not RBU. See `//projects/flexptp_demo_stm32h563/lib/eth/mac_drv.h` |
 | `LISTENING -> PRE_MASTER -> MASTER` | the board stops receiving Announce long enough to time out its master and takes over. It returns to SLAVE afterwards, which is what the check asserts |
 
 **`counters` must run before `ptp_flood`, never after.** `check_counters` asserts a healthy-bench

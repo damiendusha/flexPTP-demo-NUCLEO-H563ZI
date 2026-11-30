@@ -1,5 +1,7 @@
 #include "host_mmio.h"
 
+#include "cmsis_compiler.h" // host_dmb_hook
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -23,6 +25,8 @@ HostHalLog host_hal_log;
 
 uint32_t SystemCoreClock = 250000000U;
 
+void (*host_dmb_hook)(void) = NULL;
+
 void host_mmio_reset(void) {
     memset(&s_eth, 0, sizeof(s_eth));
     memset(&s_rcc, 0, sizeof(s_rcc));
@@ -33,6 +37,7 @@ void host_mmio_reset(void) {
     memset(&s_sbs, 0, sizeof(s_sbs));
     memset(&host_hal_log, 0, sizeof(host_hal_log));
     host_msg_clear();
+    host_dmb_hook = NULL;
 }
 
 /* --- MSG() capture ---------------------------------------------------------- */

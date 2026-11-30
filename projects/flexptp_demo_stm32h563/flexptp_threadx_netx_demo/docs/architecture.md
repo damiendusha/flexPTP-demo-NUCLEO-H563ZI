@@ -545,13 +545,20 @@ MAC captures RX timestamp into a context descriptor
 **"Pairs" is doing real work in that first line.** `RDES1.TSA` on a data descriptor promises that
 a context descriptor *follows*; it does not promise the DMA has written it, and the engine may
 release the data descriptor first. So the pairing is three tests, not an assumption — the context
-slot must be application-owned, and it must carry `RDES3.CTXT`:
+slot must be application-owned, it must not be one the receive thread still holds, and it must
+carry `RDES3.CTXT`:
 
 | Context slot | Action |
 |---|---|
-| still owned by the DMA | **defer**: leave the frame unmarked and retry on the next receive interrupt, exactly as ST's HAL does. Counted as `rx ts: N deferred` |
-| owned by us, `CTXT` set | pair them; this is the ordinary case |
-| owned by us, `CTXT` clear | deliver the frame **unstamped**; counted as `rx ts: N stray` |
+| still owned by the DMA, or still held by the receive thread | **defer**: leave the frame unmarked and retry on the next receive interrupt, exactly as ST's HAL does. Counted as `rx ts: N deferred` |
+| owned by us and new, `CTXT` set | pair them; this is the ordinary case |
+| owned by us and new, `CTXT` clear | deliver the frame **unstamped**; counted as `rx ts: N stray` |
+
+The second half of the first row came from the board's UBSan image, in phase 7 of
+[`docs/static_analysis_plan.md`](../../../../docs/static_analysis_plan.md). Under a flood the
+receive thread falls a ring behind, and the context slot can be one it holds: application-owned,
+but holding an older frame. Taken as written, the frame went up unstamped and the timestamp that
+arrived later was orphaned, which is the pair of strays every flood used to produce.
 
 Reading the slot unchecked is not a loud failure, which is why it is worth the three tests: an
 armed descriptor holds `DES0 = bufAddr`, an SRAM3 address and therefore a plausible sub-second

@@ -548,6 +548,10 @@ flexPTP fixes the mutation is the fix's absence, and the override recipe above r
 | Drop the context descriptor's `OWN` check (**NX-01**) | 2 `RxRing` tests fail — a frame is delivered stamped `1 080 035 208 ns`, the buffer address |
 | Drop the stray-context-descriptor skip (**NX-01**) | `RxRing.DoesNotMistakeAStrayContextDescriptorForAFrame` fails |
 | Drop the `CTXT` test on the context slot (**NX-01**) | `RxRing.DoesNotReadTheNextFrameAsATimestamp` fails — **and this test exists only because that mutation survived the first round** |
+| Test the context slot for ownership alone, not for in flight (**F82**) | `RxRing.WaitsForAContextSlotTheReceiveThreadStillHolds` fails: the frame goes up while its context slot still holds another |
+| Drop the interrupt mask from `ETHHW_RestoreRXDesc` (**F83**) | `RxRing.HoldsInterruptsOffWhileItRestoresADescriptor` fails: interrupts enabled in the middle of the handoff |
+| Bound nothing in `ETHHW_ProcessRx`'s backward scan (**F81**) | `RxRing.DrainsAFullRingAndReturns` fails, by its alarm, on a full ring |
+| Remove `patches/cmsis_rtos_threadx/0001` | `MessageQueue.AOneByteMessageTouchesNothingButItsByte` fails on the guard bytes; under `--config=asan`, a heap-buffer-overflow |
 | Mark the sockets created only once the whole sequence succeeded (**NX-02**) | 3 `Lifecycle` tests fail, reporting a socket the stack still holds |
 | Leave the transport set across a teardown (**NX-02**) | 4 `Lifecycle` tests fail |
 | Remove `0011` (**U11**) | both `Teardown.U11_*` tests fail: a SIGSEGV on the deleted `sTxCbFIFO`, a console mutex left held |

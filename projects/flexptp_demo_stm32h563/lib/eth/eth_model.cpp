@@ -85,13 +85,29 @@ EthModel::EthModel(std::uint16_t rx_len, std::uint16_t tx_len)
     host_eth->DMACCARDR = lo32(rx_ring_);
 }
 
+ETHHW_DescFull *EthModel::armed_rx_slot() const {
+    /* The DMA only ever writes a descriptor it owns. On reaching one the application still
+     * holds it raises RBU and stops; it does not overwrite it. The model does not play that
+     * stop, so a test that asks it to write there is describing something the hardware never
+     * does -- and the driver's answer to it proves nothing. Refused, loudly. */
+    ETHHW_DescFull *bd = rx_ring_ + rx_cursor_;
+    if (!(bd->desc.DES3 & ETH_DMARXNDESCRF_OWN)) {
+        (void)std::fprintf(stderr,
+                           "eth_model: asked to write RX descriptor %u, which the application "
+                           "owns -- the DMA would have stopped there (RBU)\n",
+                           static_cast<unsigned>(rx_cursor_));
+        std::abort();
+    }
+    return bd;
+}
+
 void EthModel::advance_rx_cursor() {
     rx_cursor_ = static_cast<std::uint16_t>((rx_cursor_ + 1) % rx_len_);
     host_eth->DMACCARDR = lo32(rx_ring_ + rx_cursor_);
 }
 
 void EthModel::deliver_frame(const std::uint8_t *data, std::uint16_t len) {
-    ETHHW_DescFull *bd = rx_ring_ + rx_cursor_;
+    ETHHW_DescFull *bd = armed_rx_slot();
 
     std::memcpy(reinterpret_cast<void *>(static_cast<std::uintptr_t>(bd->ext.bufAddr)), data, len);
 
@@ -105,7 +121,7 @@ void EthModel::deliver_frame(const std::uint8_t *data, std::uint16_t len) {
 
 void EthModel::deliver_frame_ts(const std::uint8_t *data, std::uint16_t len,
                                 std::uint32_t ts_s, std::uint32_t ts_ns) {
-    ETHHW_DescFull *bd = rx_ring_ + rx_cursor_;
+    ETHHW_DescFull *bd = armed_rx_slot();
 
     std::memcpy(reinterpret_cast<void *>(static_cast<std::uintptr_t>(bd->ext.bufAddr)), data, len);
 
@@ -116,7 +132,7 @@ void EthModel::deliver_frame_ts(const std::uint8_t *data, std::uint16_t len,
     advance_rx_cursor();
 
     // The context descriptor: seconds in DES1, nanoseconds in DES0, CTXT set, OWN clear.
-    ETHHW_DescFull *ctx = rx_ring_ + rx_cursor_;
+    ETHHW_DescFull *ctx = armed_rx_slot();
     ctx->desc.DES0 = ts_ns;
     ctx->desc.DES1 = ts_s;
     ctx->desc.DES3 = ETH_DMARXNDESCWBF_CTXT;
@@ -125,7 +141,7 @@ void EthModel::deliver_frame_ts(const std::uint8_t *data, std::uint16_t len,
 }
 
 void EthModel::deliver_frame_ts_pending(const std::uint8_t *data, std::uint16_t len) {
-    ETHHW_DescFull *bd = rx_ring_ + rx_cursor_;
+    ETHHW_DescFull *bd = armed_rx_slot();
 
     std::memcpy(reinterpret_cast<void *>(static_cast<std::uintptr_t>(bd->ext.bufAddr)), data, len);
 
@@ -141,7 +157,7 @@ void EthModel::deliver_frame_ts_pending(const std::uint8_t *data, std::uint16_t 
 
 void EthModel::complete_pending_ts(std::uint32_t ts_s, std::uint32_t ts_ns) {
     /* rx_cursor_ is sitting on the context slot; deliver_frame_ts_pending() left it there. */
-    ETHHW_DescFull *ctx = rx_ring_ + rx_cursor_;
+    ETHHW_DescFull *ctx = armed_rx_slot();
     ctx->desc.DES0 = ts_ns;
     ctx->desc.DES1 = ts_s;
     ctx->desc.DES3 = ETH_DMARXNDESCWBF_CTXT;
@@ -150,7 +166,7 @@ void EthModel::complete_pending_ts(std::uint32_t ts_s, std::uint32_t ts_ns) {
 }
 
 void EthModel::deliver_stray_context_descriptor(std::uint32_t ts_s, std::uint32_t ts_ns) {
-    ETHHW_DescFull *ctx = rx_ring_ + rx_cursor_;
+    ETHHW_DescFull *ctx = armed_rx_slot();
     ctx->desc.DES0 = ts_ns;
     ctx->desc.DES1 = ts_s;
     ctx->desc.DES3 = ETH_DMARXNDESCWBF_CTXT;

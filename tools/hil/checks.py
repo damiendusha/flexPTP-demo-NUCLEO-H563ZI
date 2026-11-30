@@ -440,7 +440,7 @@ def check_counters(board: Board, ctx: Context) -> CheckResult:
     stage that has not started flexPTP would fail a blanket "> 0" for no reason.
 
     This is a HEALTHY-BENCH invariant, so it must run before `ptp_flood` and not after: a
-    saturation flood legitimately drives `rx.ts_stray` into the hundreds of thousands, and
+    saturation flood legitimately drives `rx.ts_deferred` into the hundreds of thousands, and
     that is the flood's finding, not this check's. The registry order puts `ptp_flood` last
     for exactly this reason.
     """

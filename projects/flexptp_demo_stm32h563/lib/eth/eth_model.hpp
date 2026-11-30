@@ -17,7 +17,9 @@
  *     still owns, raises RBU and STOPS until the tail pointer is written again -- which is
  *     finding F71, and the exact case where a naive model would have been wrong in the same
  *     way the code was. Tests here assert that the driver writes DMACRDTPR; they cannot
- *     prove the engine restarts, and that stays on the bench.
+ *     prove the engine restarts, and that stays on the bench. What the model does do is
+ *     refuse to write a descriptor the application owns, so a test cannot build a ring the
+ *     hardware never would.
  *   - No multi-descriptor frames. The firmware's 1528-byte buffers hold a full MTU frame,
  *     so FD and LD are always both set in practice.
  *   - Write-back ordering between a data descriptor and its context descriptor is under the
@@ -142,6 +144,7 @@ class EthModel {
     std::uint16_t tx_reap_;    // oldest transmit not yet completed
 
     void advance_rx_cursor();
+    ETHHW_DescFull *armed_rx_slot() const;
 };
 
 }  // namespace ethmodel
