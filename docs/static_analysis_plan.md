@@ -1,7 +1,7 @@
 # Static analysis and sanitizers — a coverage plan
 
-**Status: decided 2026-11-28. Phases 1–5 and 9 done and merged; phase 6 done 2026-11-29, awaiting
-review before it merges. Phases 7–8 are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
+**Status: decided 2026-11-28. Phases 1–6 and 9 done and merged. Phase 7's UBSan image done
+2026-11-30, awaiting review before it merges; its stack bounds, and phase 8, are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
 not committed. The maintainer's decisions are in [§5](#5-decisions-taken) and are folded into the
 phases.
 
@@ -702,6 +702,63 @@ first known gap is that the host tools never see the ARM code generation. These 
 - **`-fstack-protector-strong` on `dbg` images**, with `__stack_chk_guard` and
   `__stack_chk_fail` supplied in `runtime/`. Optional.
 
+*The UBSan image: done, 2026-11-30. Stack bounds and the stack protector: not started.*
+
+**What.** A feature of the ARM toolchain, `ubsan_trap`, in
+[`toolchain/BUILD.bazel`](../toolchain/BUILD.bazel), on a `dbg` image:
+
+```bash
+bazel build --config=dbg --features=ubsan_trap //projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo:flexptp-demo
+```
+
+- **The whole image**, on every compile action, so vendored code too: ThreadX, NetX Duo, FreeRTOS,
+  lwIP, the HAL and flexPTP. First-party code alone was tried first, and both firmwares passed
+  S8 with it. The whole image is the one that found something (§5, decision 13).
+- **`fault_report()` names the cause.** The feature defines `UBSAN_TRAP`, and in such an image
+  a UsageFault with `UFSR.UNDEFINSTR` set is reported as a failed check, with the stacked PC that
+  `addr2line` turns into a line.
+- **`-Wsign-conversion` stays a warning in it.** The instrumentation stops GCC folding a shift
+  in CMSIS's `mpu_armv8.h:198`, which every other build compiles without a word.
+- **Size.** Text grows from 154 to 217 KB on the ThreadX image (+41%), and from 161 to 215 KB on
+  the FreeRTOS one (+34%), of 2 MB of flash.
+- **CI builds both** in the `dbg` Build jobs and uploads them. Running them is the bench's:
+  `tools/hil/run.py --flash IMAGE --elf IMAGE --stage S8`.
+
+**What it found.** Five defects, none in first-party code's own arithmetic. Two are undefined
+behaviour in vendored code, one each firmware's first S8 trapped on; both are carried as patches
+with READMEs and drafted for upstream ([`tools/upstream/README.md`](../tools/upstream/README.md#the-fixes-the-boards-ubsan-image-found)).
+The other three are in `mac_drv.c`, the receive path both firmwares share, and are not
+undefined behaviour. The instrumented code is slower, and under `ptp_flood` that let the ring fill
+before the receive interrupt ran, and held it long enough to open two races.
+
+| | Where | What | Found as | Fixed by |
+|---|---|---|---|---|
+| 1 | NetX Duo, `nx_link.c:737` | `data_ptr[2] << 24` on a promoted `UCHAR` shifts into the sign bit for any byte of `0x80` or more, which every broadcast frame has | the ThreadX image trapping on the first ARP after link-up | [`patches/netxduo`](../patches/netxduo/README.md) |
+| 2 | ST's CMSIS-RTOS2 wrapper over ThreadX | queues copy whole words, so a 1-byte message was read 4 bytes at a time past the sender's end and **written 3 bytes past the receiver's**, as `ULONG`s from any alignment. flexPTP's notification queue carries exactly that | the ThreadX image trapping on the misaligned load in `tx_queue_send.c:139` at `flexptp` | [`patches/cmsis_rtos_threadx`](../patches/cmsis_rtos_threadx/README.md), and a host test against the real kernel that fails without it, under ASan too |
+| 3 | `ETHHW_ProcessRx()` | the backward scan for the oldest descriptor had no bound, and a ring the DMA had filled before the interrupt ran sent it round for ever, inside the interrupt | the FreeRTOS image wedged by `ptp_flood` | [F81](../projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/port_review.md#f81--ethhw_processrxs-backward-scan-had-no-bound-resolved) |
+| 4 | `ETHHW_ProcessRx()` | a context slot the receive thread still held was taken as written: the frame went up unstamped and its timestamp was orphaned. These were the equal strays every flood produced, which `mac_drv.h` had called designed behaviour | the stuck ring read over SWD | [F82](../projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/port_review.md#f82--a-context-slot-the-receive-thread-still-held-was-taken-as-written-resolved) |
+| 5 | `ETHHW_RestoreRXDesc()` | the DMA could fill a restored descriptor before its in-flight marker was cleared, and the receive interrupt then passed over it for good; under a flood the ring filled with such frames and reception stopped | a trace of the receive interrupt, kept in RAM and read over SWD | [F83](../projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/port_review.md#f83--a-restored-descriptor-could-be-filled-before-its-in-flight-marker-was-cleared-resolved) |
+
+Each of 3–5 has a host test that fails without its fix. The Ethernet model now also refuses to
+write a descriptor the application owns, since the DMA never does.
+
+**On the board, S8:**
+
+| Image | S8 | `ptp_flood`: `rx.ts_deferred` | `rx.ts_stray` |
+|---|---|---|---|
+| `opt` ThreadX | 14 of 14 | 1 491 572 | 0 |
+| `opt` FreeRTOS | 13 of 13, `threads` skipped | 162 467 | 0 |
+| `dbg` ThreadX | 14 of 14 | 364 547 | 0 |
+| `dbg` FreeRTOS | 13 of 13, `threads` skipped | 149 319 | 0 |
+| UBSan ThreadX | 14 of 14 | 228 315 | 0 |
+| UBSan FreeRTOS | 13 of 13, `threads` skipped | 135 227 | 0 |
+
+`threads` is skipped on every FreeRTOS image because its `osinfo` does not list them. Before these
+fixes, the UBSan ThreadX image trapped at the first ARP and again at `flexptp`, and the UBSan
+FreeRTOS one never received again after the flood. The floods ran at 78–81 Mbit/s for 120 s.
+
+**What it cannot see.** Only the paths S8 drives are checked, as for any run-time check.
+
 ### Phase 8 — fuzzing the parsers (optional)
 
 Run coverage-guided fuzzers under ASan and UBSan over the network-facing parsers: flexPTP's
@@ -832,6 +889,20 @@ Asked and answered on 2026-11-30, after Phase 6:
     fixed rather than suppressed, and **`portability-no-assembler` is adopted** with the fault
     handlers exempted.
 
+Asked and answered on 2026-11-30, in Phase 7:
+
+13. **UBSan instruments the whole image**, vendored code included, and what it finds there is
+    fixed and carried as a patch with an upstream draft, as U15–U17 were. First-party code alone
+    had passed S8 on both firmwares; the whole image trapped in NetX Duo and in ST's wrapper.
+14. **ST's CMSIS-RTOS2 wrapper is fixed, not flexPTP**, because the defect is in the adapter's
+    contract and every short or misaligned message hits it. The question offered keeping each
+    queue's real message size in a `TX_QUEUE_USER_EXTENSION` field; the patch keeps it in a small
+    table inside the wrapper instead, so that the fix does not depend on the application's
+    `tx_user.h`.
+15. **Stack bounds are a sound bound over the linked image**, with a committed table resolving
+    each indirect call, rather than `-Wstack-usage` or a lower bound that ignores indirect calls.
+    Nothing in the firmware changes for it.
+
 ## 6. What stays uncovered
 
 - **Custom allocators hide memory errors from ASan**: ThreadX byte pools, NetX Duo packet pools
@@ -842,7 +913,7 @@ Asked and answered on 2026-11-30, after Phase 6:
   storage starts zeroed, and a recycled pool block holds its last user's bytes, so a read of any
   of them before this user writes it is not reported (Phase 6).
 - **Codegen defects** such as F70 and F62 remain bench-only. Phase 7's UBSan image catches the
-  UB-shaped subset on the real code generation, not the rest.
+  UB-shaped subset on the real code generation, not the rest, and only on the paths S8 drives.
 - **Concurrency**: interrupt-versus-thread races are a bench problem, as testing_architecture.md
   already says.
 - **The host's lint skips GoogleTest's idioms** -- static registration, fixtures' public members and
