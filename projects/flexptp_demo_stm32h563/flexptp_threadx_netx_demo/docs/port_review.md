@@ -97,6 +97,7 @@ finding came from before trusting how it was established**:
 | Independent review | F67–F79 (13) | Two later review passes over the tree, by more than one model |
 | ThreadX/NetX Duo port | F80 (1) | The S6 bench session — and the only finding here with no N-number, for that reason |
 | Static analysis, on the board | F81–F83 (3) | The UBSan image of phase 7 of [static_analysis_plan.md](../../../../docs/static_analysis_plan.md): not a UB report, but its slower code under `ptp_flood`, then a trace read over SWD |
+| Static analysis, of the image | F84 (1) | Phase 7's static stack bound over the linked image, `tools/stack/` |
 
 The third phase is the one that changed the most conclusions. It produced the two defects
 that were invisible to both earlier phases (F51's byte-access fault, F52's init ordering),
@@ -210,6 +211,7 @@ of them blocking. Reviewing a port and building it are not substitutes for each 
 | F81 | **`ETHHW_ProcessRx()`'s backward scan had no bound** — a ring filled before the interrupt ran sent it round for ever, inside the interrupt | **RESOLVED** | found by `ptp_flood` on the UBSan image; host-tested |
 | F82 | **A context slot the receive thread still held was taken as written** — the frame went up unstamped and its timestamp was orphaned | **RESOLVED** | the "designed" strays under a flood; 0 after the fix; host-tested |
 | F83 | **A restored descriptor could be filled before its in-flight marker was cleared** — the frame was passed over for good, and a flood stopped reception | **RESOLVED** | found by trace on the UBSan image; host-tested; `ptp_flood` passes |
+| F84 | **newlib's assert would overflow the CLI's stack, then print nothing** | **RESOLVED** | a first-party `__assert_func`; found by the stack bound, which fails without it |
 
 **Every finding is tracked.** F33 and F34 are recorded here only because they are
 observations about upstream code that require no action — noted so a future reader does not
@@ -1696,11 +1698,12 @@ sign of the other source.
 **F80** has no N-number because it was not found by review at all. It came out of the S6 bench
 session of the ThreadX/NetX Duo port, and it is why `patches/flexptp/0004` exists.
 
-**F81–F83** have none either. They came out of phase 7 of
+**F81–F84** have none either. They came out of phase 7 of
 [static_analysis_plan.md](../../../../docs/static_analysis_plan.md), which runs the HIL suite
 against a whole-image UBSan build. Neither is undefined behaviour. The instrumented code is
 slower, and under `ptp_flood` that held the FreeRTOS firmware's receive interrupt long enough to
-open three defects in `mac_drv.c` that the ordinary images survive. Both drivers share that file, so
+open three defects in `mac_drv.c` that the ordinary images survive. F84 came from the same phase's static stack bound
+(`tools/stack/`), which reads the linked image. Both drivers share that file, so
 both firmwares carried both.
 
 ### F67 — the console FIFO could not tell full from empty *(RESOLVED)* [N1, N7]
@@ -2394,6 +2397,32 @@ receive interrupt alike, under either kernel. With that, `ptp_flood` passes on t
 `RxRing.HoldsInterruptsOffWhileItRestoresADescriptor` checks the mask at the barrier inside the
 handoff, and fails without it. That the DMA and the interrupt really race there is the bench's to
 show; the host model does not run concurrently.
+
+
+### F84 — newlib's assert would overflow the CLI's stack, then print nothing *(RESOLVED)*
+
+The static stack bound's first run put the CLI thread at 2 752 bytes on the release ThreadX image,
+against a 2 KB stack. The chain was all newlib's. `ptp pps` parses its argument with `strtod()`;
+for a hexadecimal number that reaches `__gethex()` and the big-integer arithmetic of `mprec.c`,
+which asserts that each allocation succeeded. A failed assert reports through `fiprintf(stderr,
+...)`; stderr is unbuffered, so `__sbprintf()` copies the stream to a buffered one with a 1 KB
+buffer on the stack, a 1 160-byte frame. Every caller of `__assert_func()` in both images is one of
+those allocation checks.
+
+The report would not even have appeared. `_write()` sends each byte through `__io_putchar()`, a
+weak reference neither firmware defines, so the message went nowhere, and `abort()` ended in
+`_exit()`'s loop: a stack overflow and then a silent board, the failure this project goes furthest
+to avoid (F51, F53, F68).
+
+The allocation cannot fail today: `_sbrk()` halts with a report rather than return NULL
+(`sysmem.c`). But the code was in the image, and a sound bound has to cover it.
+
+#### Fixed
+
+`lib/runtime/assert.c` defines `__assert_func()`: the expression, file, line and function through
+`serial_io_panic_write()`, as the heap and the fault handlers report, and a halt. newlib's printf
+machinery left the image with it: 9.1 KB of text on each release image. The bound fails
+without it: the CLI comes back at 2 720 and 2 732 bytes, over even the 2 560 it now has.
 
 ---
 

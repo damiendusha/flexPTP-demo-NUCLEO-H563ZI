@@ -1,7 +1,7 @@
 # Static analysis and sanitizers — a coverage plan
 
-**Status: decided 2026-11-28. Phases 1–6 and 9 done and merged. Phase 7's UBSan image done
-2026-11-30, awaiting review before it merges; its stack bounds, and phase 8, are not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
+**Status: decided 2026-11-28. Phases 1–6 and 9 done and merged. Phase 7 done 2026-11-30 but for
+its optional stack protector, awaiting review before it merges. Phase 8 is not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
 not committed. The maintainer's decisions are in [§5](#5-decisions-taken) and are folded into the
 phases.
 
@@ -702,7 +702,7 @@ first known gap is that the host tools never see the ARM code generation. These 
 - **`-fstack-protector-strong` on `dbg` images**, with `__stack_chk_guard` and
   `__stack_chk_fail` supplied in `runtime/`. Optional.
 
-*The UBSan image: done, 2026-11-30. Stack bounds and the stack protector: not started.*
+*The UBSan image and the stack bounds: done, 2026-11-30. The stack protector: not started.*
 
 **What.** A feature of the ARM toolchain, `ubsan_trap`, in
 [`toolchain/BUILD.bazel`](../toolchain/BUILD.bazel), on a `dbg` image:
@@ -758,6 +758,81 @@ fixes, the UBSan ThreadX image trapped at the first ARP and again at `flexptp`, 
 FreeRTOS one never received again after the flood. The floods ran at 78–81 Mbit/s for 120 s.
 
 **What it cannot see.** Only the paths S8 drives are checked, as for any run-time check.
+
+#### Stack bounds
+
+**What.** [`tools/stack/`](../tools/stack/README.md): a test per firmware image,
+`//tools/stack:threadx_test` and `:freertos_test`, that bounds every thread's stack and the main
+stack from the linked ELF and fails on a bound, plus 10%, over its stack (§5, decision 15). The
+README has the method. In short:
+
+- **Frames** come from each function's own instructions, and **calls** from its `bl` and `b`.
+- **Indirect calls** are resolved by a committed table per firmware.
+- **A thread's bound** adds what the core pushes when an interrupt arrives (108 bytes, with the
+  FPU's registers) and what the kernel saves to switch it out (100 bytes on ThreadX, 104 on
+  FreeRTOS).
+- **The main stack** adds one handler per priority level over the reset path.
+
+It reads the image, not the sources, so vendored code, newlib and hand-written assembly are all in
+it. That is why it is not `-fstack-usage` and `-fcallgraph-info`, as first planned: they see only
+what is compiled here, not newlib or the kernels' assembly, and record no targets for an indirect
+call either. It runs on the fastbuild images under `bazel test //...`, and on `dbg` and `opt` in
+the CI Build jobs, since inlining moves frames.
+
+**The tables.** On ThreadX, 73 functions call through a pointer and 150 have their address taken,
+across `dbg` and `opt`; on FreeRTOS, 76 and 145. An indirect call the table does not resolve fails
+the test, and so does an address-taken function it does not account for, so neither can be added
+without a line in the table. Two lwIP recursions are bounded, each with the reason it stops. The
+interrupt priorities are the ones `irq_prio` asserts on the board, and a unit test holds the two
+in step.
+
+**What it found.**
+
+- **F84**: newlib's assert would overflow the CLI's stack and then print nothing. Its only callers
+  are newlib's big-integer allocation checks, behind `strtod()`; it prints through
+  `__sbprintf()`, whose frame is 1 160 bytes, to a stream that goes nowhere. A first-party
+  `__assert_func` reports through the panic channel instead, and the bound fails without it.
+- **The CLI's stack and the FreeRTOS main stack were too small for their bounds**: the CLI at up
+  to 2 016 bytes of its 2 KB, and the main stack at 2 128 of its 2 KB. Both are raised, to 2.5 and
+  3 KB (§5, decision 16). The linker script is shared, so ThreadX's main stack is 3 KB too.
+
+**On the board.** S8 passes on all six images again, with these changes. After it, `swd.py
+stacks` gives every thread's measured use, and every one is under its bound. The release images:
+
+| ThreadX | bound | stack | used after S8 |
+|---|---|---|---|
+| init | 688 | 2 048 | 388 |
+| serialio | 356 | 2 048 | 192 |
+| cli | 2 016 | 2 560 | 1 136 |
+| rx | 888 | 2 048 | 336 |
+| phy | 728 | 1 024 | 388 |
+| ptpts | 688 | 1 024 | 276 |
+| ptp | 1 368 | 2 048 | 1 212 |
+| eth ip | 1 296 | 2 048 | 664 |
+| NetX DHCP Client | 1 392 | 4 096 | 584 |
+| System Timer Thread | 452 | 1 024 | 228 |
+| main stack | 1 768 | 3 072 | not measured |
+
+| FreeRTOS | bound | stack | used after S8 |
+|---|---|---|---|
+| init | 1 724 | 2 048 | 584 |
+| serialio | 436 | 2 048 | 180 |
+| cli | 1 892 | 2 560 | 1 048 |
+| rx | 580 | 2 048 | 256 |
+| phy | 636 | 1 024 | 352 |
+| ptp | 1 348 | 2 048 | 1 184 |
+| TCP/IP | 1 804 | 3 072 | 516 |
+| IDLE | 396 | 520 | 112 |
+| Tmr Svc | 756 | 1 040 | 352 |
+| main stack | 2 128 | 3 072 | not measured |
+
+**What it cannot see.** The bound is per function, not per path. A function that calls through a
+pointer is taken to call every target listed, each at its deepest. So the CLI's deepest chain is
+counted through the network driver's initialisation, which only the stack's own setup takes, and
+the FreeRTOS ETH handler through a `MSG()` that refuses to run in an interrupt. The main stack's
+bound assumes every handler level can nest on `main()`'s deepest call, which FreeRTOS's masking
+of interrupts before the scheduler starts rules out. And the bound is only as sound as the tables:
+a target missing from a list that is already there is the one mistake the tool cannot see.
 
 ### Phase 8 — fuzzing the parsers (optional)
 
@@ -902,6 +977,9 @@ Asked and answered on 2026-11-30, in Phase 7:
 15. **Stack bounds are a sound bound over the linked image**, with a committed table resolving
     each indirect call, rather than `-Wstack-usage` or a lower bound that ignores indirect calls.
     Nothing in the firmware changes for it.
+16. **The CLI's stack and the main stack are raised**, to 2.5 KB and 3 KB, rather than the bound
+    tightened with claims about when interrupts can nest, or its margin dropped. 512 bytes of each
+    kernel's pool and 1 KB of SRAM1 buy a bound that passes with no further claim to check.
 
 ## 6. What stays uncovered
 
@@ -916,5 +994,8 @@ Asked and answered on 2026-11-30, in Phase 7:
   UB-shaped subset on the real code generation, not the rest, and only on the paths S8 drives.
 - **Concurrency**: interrupt-versus-thread races are a bench problem, as testing_architecture.md
   already says.
+- **Stack bounds rest on their tables** (Phase 7). A target missing from an indirect call's list is
+  the one mistake `tools/stack/` cannot detect; review of the table covers it. The board's measured
+  use, under every bound after S8, is a check on the tables but not a proof.
 - **The host's lint skips GoogleTest's idioms** -- static registration, fixtures' public members and
   their `optional<>`s -- and const-correctness, which the board's build checks. Phase 5.
