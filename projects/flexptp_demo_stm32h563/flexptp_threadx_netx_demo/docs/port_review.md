@@ -97,7 +97,7 @@ finding came from before trusting how it was established**:
 | Independent review | F67–F79 (13) | Two later review passes over the tree, by more than one model |
 | ThreadX/NetX Duo port | F80 (1) | The S6 bench session — and the only finding here with no N-number, for that reason |
 | Static analysis, on the board | F81–F83 (3) | The UBSan image of phase 7 of [static_analysis_plan.md](../../../../docs/static_analysis_plan.md): not a UB report, but its slower code under `ptp_flood`, then a trace read over SWD |
-| Static analysis, of the image | F84 (1) | Phase 7's static stack bound over the linked image, `tools/stack/` |
+| Static analysis, of the image | F84–F85 (2) | Phase 7's static stack bound over the linked image, `tools/stack/`, and a probe of its stack protector on the board |
 
 The third phase is the one that changed the most conclusions. It produced the two defects
 that were invisible to both earlier phases (F51's byte-access fault, F52's init ordering),
@@ -212,6 +212,7 @@ of them blocking. Reviewing a port and building it are not substitutes for each 
 | F82 | **A context slot the receive thread still held was taken as written** — the frame went up unstamped and its timestamp was orphaned | **RESOLVED** | the "designed" strays under a flood; 0 after the fix; host-tested |
 | F83 | **A restored descriptor could be filled before its in-flight marker was cleared** — the frame was passed over for good, and a flood stopped reception | **RESOLVED** | found by trace on the UBSan image; host-tested; `ptp_flood` passes |
 | F84 | **newlib's assert would overflow the CLI's stack, then print nothing** | **RESOLVED** | a first-party `__assert_func`; found by the stack bound, which fails without it |
+| F85 | **A panic raised in a thread came out chopped into the console's own output** | **RESOLVED** | interrupts off first, as the fault handlers already did; probed on the board |
 
 **Every finding is tracked.** F33 and F34 are recorded here only because they are
 observations about upstream code that require no action — noted so a future reader does not
@@ -1698,12 +1699,12 @@ sign of the other source.
 **F80** has no N-number because it was not found by review at all. It came out of the S6 bench
 session of the ThreadX/NetX Duo port, and it is why `patches/flexptp/0004` exists.
 
-**F81–F84** have none either. They came out of phase 7 of
+**F81–F85** have none either. They came out of phase 7 of
 [static_analysis_plan.md](../../../../docs/static_analysis_plan.md), which runs the HIL suite
 against a whole-image UBSan build. Neither is undefined behaviour. The instrumented code is
 slower, and under `ptp_flood` that held the FreeRTOS firmware's receive interrupt long enough to
 open three defects in `mac_drv.c` that the ordinary images survive. F84 came from the same phase's static stack bound
-(`tools/stack/`), which reads the linked image. Both drivers share that file, so
+(`tools/stack/`), which reads the linked image, and F85 from a probe of its stack protector. Both drivers share that file, so
 both firmwares carried both.
 
 ### F67 — the console FIFO could not tell full from empty *(RESOLVED)* [N1, N7]
@@ -2423,6 +2424,25 @@ The allocation cannot fail today: `_sbrk()` halts with a report rather than retu
 `serial_io_panic_write()`, as the heap and the fault handlers report, and a halt. newlib's printf
 machinery left the image with it: 9.1 KB of text on each release image. The bound fails
 without it: the CLI comes back at 2 720 and 2 732 bytes, over even the 2 560 it now has.
+
+
+### F85 — a panic raised in a thread came out chopped into the console's own output *(RESOLVED)*
+
+Found by probing phase 7's stack protector on the board. A local buffer was overrun in `osinfo`
+on a checked image, and `__stack_chk_fail()` ran: SWD showed the CLI thread halted in it. But its
+report came out in pieces among `osinfo`'s own lines -- "*** FATAL: stacko", then "se local
+buffer" mid-line, then the address. Nobody could have read it.
+
+A panic report is a polled write to the UART, and it assumes nothing else is writing there. The
+fault handlers, the ThreadX stack-error handler and `Error_Handler()` all disable interrupts first.
+A report raised in a thread did not, so the console's DMA and its thread went on beside it. That
+was true of the C heap's exhaustion halt in `_sbrk()` (`sysmem.c`) before this phase, and of the
+two handlers it added, `__assert_func()` and `__stack_chk_fail()`.
+
+#### Fixed
+
+All three disable interrupts before they write. Probed again on the board: the stack protector's
+report and an assert's each come out whole, on their own lines, and the board halts.
 
 ---
 

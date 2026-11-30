@@ -1,7 +1,7 @@
 # Static analysis and sanitizers — a coverage plan
 
-**Status: decided 2026-11-28. Phases 1–6 and 9 done and merged. Phase 7 done 2026-11-30 but for
-its optional stack protector, awaiting review before it merges. Phase 8 is not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
+**Status: decided 2026-11-28. Phases 1–6 and 9 done and merged. Phase 7 done 2026-11-30,
+awaiting review before it merges. Phase 8 is not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
 not committed. The maintainer's decisions are in [§5](#5-decisions-taken) and are folded into the
 phases.
 
@@ -702,7 +702,7 @@ first known gap is that the host tools never see the ARM code generation. These 
 - **`-fstack-protector-strong` on `dbg` images**, with `__stack_chk_guard` and
   `__stack_chk_fail` supplied in `runtime/`. Optional.
 
-*The UBSan image and the stack bounds: done, 2026-11-30. The stack protector: not started.*
+*Done, 2026-11-30: the UBSan image, the stack bounds and the stack protector.*
 
 **What.** A feature of the ARM toolchain, `ubsan_trap`, in
 [`toolchain/BUILD.bazel`](../toolchain/BUILD.bazel), on a `dbg` image:
@@ -721,7 +721,8 @@ bazel build --config=dbg --features=ubsan_trap //projects/flexptp_demo_stm32h563
   in CMSIS's `mpu_armv8.h:198`, which every other build compiles without a word.
 - **Size.** Text grows from 154 to 217 KB on the ThreadX image (+41%), and from 161 to 215 KB on
   the FreeRTOS one (+34%), of 2 MB of flash.
-- **CI builds both** in the `dbg` Build jobs and uploads them. Running them is the bench's:
+- **CI builds both** in the `dbg` Build jobs and uploads them, now as the checked image, with the
+  stack protector below. Running them is the bench's:
   `tools/hil/run.py --flash IMAGE --elf IMAGE --stage S8`.
 
 **What it found.** Five defects, none in first-party code's own arithmetic. Two are undefined
@@ -817,10 +818,10 @@ stacks` gives every thread's measured use, and every one is under its bound. The
 |---|---|---|---|
 | init | 1 724 | 2 048 | 584 |
 | serialio | 436 | 2 048 | 180 |
-| cli | 1 892 | 2 560 | 1 048 |
+| cli | 1 892 | 2 560 | 1 088 |
 | rx | 580 | 2 048 | 256 |
 | phy | 636 | 1 024 | 352 |
-| ptp | 1 348 | 2 048 | 1 184 |
+| ptp | 1 348 | 2 048 | 1 208 |
 | TCP/IP | 1 804 | 3 072 | 516 |
 | IDLE | 396 | 520 | 112 |
 | Tmr Svc | 756 | 1 040 | 352 |
@@ -833,6 +834,48 @@ the FreeRTOS ETH handler through a `MSG()` that refuses to run in an interrupt. 
 bound assumes every handler level can nest on `main()`'s deepest call, which FreeRTOS's masking
 of interrupts before the scheduler starts rules out. And the bound is only as sound as the tables:
 a target missing from a list that is already there is the one mistake the tool cannot see.
+
+#### The stack protector, in the checked image
+
+**What.** A second toolchain feature, `stack_protector` (`-fstack-protector-strong`), on the
+whole image, and `--config=checked` in `.bazelrc`, which builds it with `ubsan_trap` as one checked
+image for the bench (§5, decision 17):
+
+```bash
+bazel build --config=checked //projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo:flexptp-demo
+```
+
+Every function with an array or a local whose address is taken gets a canary below its return
+address, checked on the way out: 127 of them on ThreadX, 118 on FreeRTOS. newlib is prebuilt and
+is not covered. The two symbols the instrumentation needs are the runtime's
+(`lib/runtime/stack_protector.c`):
+
+- **`__stack_chk_guard`**: a constant in flash, a terminator canary (NUL, LF, 0xFF, CR), valid
+  before `.data` is copied and impossible to overwrite. It is there to catch bugs, not to resist an
+  attacker.
+- **`__stack_chk_fail()`**: reports through the panic channel, with the address of the function
+  whose frame it was, and halts. newlib's own reports through `write(2)`, which goes nowhere here.
+
+Both are linked into every image and dropped from any that does not use them: the `dbg` and `opt`
+images are byte-identical with and without the file. The CI Build jobs build the checked image
+instead of the UBSan one, and upload it.
+
+**Probed on the board**, each probe reverted. A 16-byte `memset()` into an 8-byte local buffer in
+`osinfo`, on a checked image, halts with the report and the address in `os_info`. The first time,
+the report came out chopped into `osinfo`'s own output: finding
+[F85](../projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo/docs/port_review.md#f85--a-panic-raised-in-a-thread-came-out-chopped-into-the-consoles-own-output-resolved),
+a panic raised in a thread with interrupts still on, which the heap's exhaustion halt had had all
+along. A call to `__assert_func()`, on an ordinary `dbg` image, reports the expression, file, line
+and function.
+
+**What it found.** Both checked images failed S8 at first: starting flexPTP halted the board in
+a UBSan trap at the first PTP message, in `FLEXPTP_ntohll()`. It reads a char array through a
+`uint64_t` pointer, misaligned for one, and the canary had moved the array off the 8-byte
+boundary it happened to sit on with UBSan alone; GCC proved the load misaligned and compiled the
+trap in its place. Finding U18, a flexPTP patch (`0018`, `memcpy()` instead) with an upstream
+draft, as decision 13 has it; the release images are byte-identical with it.
+
+**On the board,** S8 passes on both checked images with U18.
 
 ### Phase 8 — fuzzing the parsers (optional)
 
@@ -980,6 +1023,9 @@ Asked and answered on 2026-11-30, in Phase 7:
 16. **The CLI's stack and the main stack are raised**, to 2.5 KB and 3 KB, rather than the bound
     tightened with claims about when interrupts can nest, or its margin dropped. 512 bytes of each
     kernel's pool and 1 KB of SRAM1 buy a bound that passes with no further claim to check.
+17. **The stack protector goes into one checked image with UBSan** (`--config=checked`), on the
+    whole image, rather than onto every `dbg` image or not at all. The `dbg` and `opt` images stay
+    as they are, and the bench runs one extra image, not two.
 
 ## 6. What stays uncovered
 
