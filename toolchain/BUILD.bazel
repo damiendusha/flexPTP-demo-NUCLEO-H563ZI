@@ -382,10 +382,12 @@ cc_feature(
 #
 #   bazel build --config=dbg --features=ubsan_trap <firmware>
 #
+# or, with the stack protector below as well, the bench's checked image: --config=checked.
+#
 # UBSAN_TRAP tells fault_report() to say what UFSR.UNDEFINSTR means in this image. And
-# -Wsign-conversion stays a warning here: the instrumentation turns a shift GCC otherwise folds into
-# one it does not, in CMSIS's mpu_armv8.h, which the ordinary builds -- where every warning is an
-# error -- compile without a word.
+# -Wsign-conversion stays a warning here: the instrumentation turns shifts GCC otherwise folds into
+# ones it does not -- in CMSIS's mpu_armv8.h, and mac_drv.c's `increment << 16` into MACSSIR --
+# which the ordinary builds, where every warning is an error, compile without a word.
 cc_args(
     name = "ubsan_trap",
     actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
@@ -401,6 +403,26 @@ cc_feature(
     name = "ubsan_trap_feature",
     args = [":ubsan_trap"],
     feature_name = "ubsan_trap",
+)
+
+# -fstack-protector-strong -- the rest of phase 7. A canary below the return address of every
+# function with an array or a local whose address is taken, checked on the way out: a write past a
+# local buffer becomes a call to __stack_chk_fail(), which lib/runtime/stack_protector.c reports
+# through the panic channel, with the address of the function whose frame it was. The whole image,
+# as for ubsan_trap; newlib is prebuilt and is not covered. Built together with ubsan_trap as one
+# checked image for the bench:
+#
+#   bazel build --config=checked <firmware>
+cc_args(
+    name = "stack_protector",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    args = ["-fstack-protector-strong"],
+)
+
+cc_feature(
+    name = "stack_protector_feature",
+    args = [":stack_protector"],
+    feature_name = "stack_protector",
 )
 
 cc_toolchain(
@@ -424,6 +446,7 @@ cc_toolchain(
         ":first_party_analysis_feature",
         ":first_party_warnings_feature",
         ":ubsan_trap_feature",
+        ":stack_protector_feature",
         # Produces the .map alongside the ELF, using the link action's own output path. This is
         # what makes -Wl,-Map= expressible at all: a cc_binary cannot declare the extra output
         # and $(RULEDIR) is not available in linkopts.

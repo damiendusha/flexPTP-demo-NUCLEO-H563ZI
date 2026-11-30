@@ -7,6 +7,12 @@ build:target --platforms=//toolchain:cortex_m33
 build:dbg --compilation_mode=dbg
 build:opt --compilation_mode=opt
 
+# The checked image for the bench: a dbg image with every undefined-behaviour check compiled to a
+# trap and every function with a local buffer guarded by a canary, both on the whole image. Phase 7
+# of docs/static_analysis_plan.md, and the two features in toolchain/BUILD.bazel. The host
+# toolchain declares neither feature, so nothing on the host changes.
+build:checked --config=dbg --features=ubsan_trap --features=stack_protector
+
 # C++20, matching CMAKE_CXX_STANDARD in the CMake build. Bazel's default is C++17, and the
 # difference is not academic -- the host tests and the first-party C++ units are written against
 # 20.

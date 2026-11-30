@@ -365,6 +365,7 @@ cc_library(
         "runtime/assert.c",
         "runtime/build_id.c",
         "runtime/cpp_support.cpp",
+        "runtime/stack_protector.c",
         "runtime/syscall.c",
         "runtime/syscalls.h",
         "runtime/sysmem.c",

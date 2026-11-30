@@ -80,18 +80,19 @@ jobs:
       - name: Analyse with GCC -fanalyzer
         run: bazel build --config=${{ matrix.config }} --features=analyze //projects/${{ matrix.project }}:${{ matrix.target }}
 
-      # The board's UBSan image, phase 7 of docs/static_analysis_plan.md: every undefined-behaviour
-      # check in the image, vendored code's too, compiled to a trap. It runs on the bench, under
-      # tools/hil/, not here. It is built here so that it goes on building, since instrumentation
-      # brings warnings of its own, and uploaded so it can be flashed.
-      - name: Build the UBSan image
+      # The board's checked image, phase 7 of docs/static_analysis_plan.md: every undefined-behaviour
+      # check in the image, vendored code's too, compiled to a trap, and every local buffer guarded
+      # by a canary (--config=checked in .bazelrc). It runs on the bench, under tools/hil/, not here.
+      # It is built here so that it goes on building, since instrumentation brings warnings of its
+      # own, and uploaded so it can be flashed.
+      - name: Build the checked image
         if: matrix.config == 'dbg'
-        run: bazel build --config=dbg --features=ubsan_trap //projects/${{ matrix.project }}:${{ matrix.target }}
+        run: bazel build --config=checked //projects/${{ matrix.project }}:${{ matrix.target }}
 
       - uses: actions/upload-artifact@v4
         if: matrix.config == 'dbg'
         with:
-          name: ${{ matrix.target }}-ubsan
+          name: ${{ matrix.target }}-checked
           path: |
             bazel-bin/projects/${{ matrix.project }}/${{ matrix.target }}.elf
             bazel-bin/projects/${{ matrix.project }}/${{ matrix.target }}.elf.map
