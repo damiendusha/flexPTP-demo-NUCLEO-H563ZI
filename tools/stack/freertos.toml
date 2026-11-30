@@ -1,0 +1,251 @@
+# Stack bounds for the FreeRTOS / lwIP firmware, read by stack_bound.py. README.md beside this
+# file says what each section is for and how to keep it.
+
+# Kept free on every stack over its bound, as a fraction of the stack.
+margin = 0.10
+
+[thread_overhead]
+# A task starts at its entry: pxPortInitialiseStack() builds the frame, there is no shell.
+# What the core pushes onto an interrupted task's stack: 8 words, 18 more for the FPU's lazily
+# stacked s0-s15 and FPSCR, and 4 bytes of alignment.
+exception_frame = 108
+# What PendSV saves there on top, switching the task out: s16-s31, then PSPLIM, LR and r4-r11.
+# freertos/portable/GCC/ARM_CM33_NTZ/non_secure/portasm.c, xPortPendSVHandler, the VSTMDBEQ and
+# STMDB on r0.
+context_save = 104
+
+# Every task, its entry and its configured stack in bytes. Each shim converts bytes to words:
+# the CMSIS-RTOS2 shim and lwIP's sys_thread_new() by sizeof(StackType_t), flexPTP by
+# sizeof(BaseType_t), both 4. A FreeRTOS TCB does not record its stack's size, so these are as the
+# source sets them; `tools/hil/swd.py stacks` gives each task's measured use, and after S8 on
+# 2026-11-30 every one was under its bound here.
+[[thread]]
+name = "init"
+entry = "task_startup"
+stack = 2048        # main.c, attr.stack_size
+
+[[thread]]
+name = "serialio"
+entry = "serial_io_thread"
+stack = 2048        # lib/io/serial_io.c
+
+[[thread]]
+name = "cli"
+entry = "task_cli"
+stack = 2560        # lib/cli/cli.c, CLI_STACK_SIZE
+
+[[thread]]
+name = "rx"
+entry = "rx_thread"
+stack = 2048        # eth/eth_drv_lwip.c
+
+[[thread]]
+name = "phy"
+entry = "phy_thread"
+stack = 1024        # eth/eth_drv_lwip.c
+
+[[thread]]
+name = "ptp"
+entry = "task_ptp"
+stack = 2048        # flexPTP's ptp_defs.h, FLEXPTP_TASK_STACK_SIZE
+
+[[thread]]
+name = "TCP/IP"
+entry = "tcpip_thread"
+stack = 3072        # lwipopts.h, TCPIP_THREAD_STACKSIZE
+
+[[thread]]
+name = "IDLE"
+entry = "prvIdleTask"
+stack = 520         # FreeRTOSConfig.h, configMINIMAL_STACK_SIZE: 130 words
+
+[[thread]]
+name = "Tmr Svc"
+entry = "prvTimerTask"
+stack = 1040        # FreeRTOSConfig.h, configTIMER_TASK_STACK_DEPTH: 260 words
+
+[main_stack]
+# The reset path, which ends in vTaskStartScheduler() and never returns. The stack's size is the
+# image's _Min_Stack_Size.
+roots = ["Reset_Handler"]
+exception_frame = 108
+
+# Every handler the vector table points at, with the priority it runs at: those
+# tools/hil/checks.py's EXPECTED_IRQ_PRIORITIES_FREERTOS asserts on the board (the faults at 0,
+# SVCall at 0, PendSV and SysTick at 15, ETH 7, the console 12). HardFault is -1, fixed by the
+# core. Default_Handler, for every interrupt this firmware does not enable, is placed above
+# everything: it is an endless loop, and reaching it is already a fault.
+[handlers]
+HardFault_Handler = -1
+Default_Handler = -2
+MemManage_Handler = 0
+BusFault_Handler = 0
+UsageFault_Handler = 0
+SVC_Handler = 0
+SysTick_Handler = 15
+PendSV_Handler = 15
+ETH_IRQHandler = 7
+USART3_IRQHandler = 12
+GPDMA1_Channel0_IRQHandler = 12
+
+# Sets of targets, named once and used as `@name` below. `@init_array` and `@fini_array` are read
+# from the image.
+[groups]
+# The CMSIS-RTOS2 shim's osTimer callbacks, called through its TimerCallback: flexPTP's heartbeat
+# and the DHCP state check (eth/ethernet_lwip.c).
+os_timers = ["ptp_heartbeat_tmr_cb", "check_dhcp_state"]
+# What xTimerPendFunctionCallFromISR() can hand the timer task: the event-group operations the
+# shim's osEventFlagsSet()/Clear() defer from an interrupt.
+pended = ["vEventGroupSetBitsCallback", "vEventGroupClearBitsCallback"]
+# lwIP's cyclic timers (timeouts.c, lwip_cyclic_timers[]) and the one-shot timeouts it arms.
+lwip_cyclic = ["tcp_tmr", "ip_reass_tmr", "etharp_tmr", "dhcp_coarse_tmr", "dhcp_fine_tmr",
+               "igmp_tmr", "acd_tmr"]
+lwip_timeouts = ["lwip_cyclic_timer", "tcpip_tcp_timer"]
+# What other threads hand the TCP/IP thread: a received frame's input function, and
+# tcpip_callback()'s one user, the driver's link-properties fetch.
+tcpip_msgs = ["ethernet_input", "ip4_input", "fetch_link_properties"]
+# The netif's hooks (eth/ethernet_lwip.c, eth/eth_drv_lwip.c): output, link output, input, init
+# and the link callback.
+netif_output = ["etharp_output", "netif_null_output_ip4"]
+netif_linkoutput = ["low_level_output"]
+netif_input = ["tcpip_input"]
+netif_init = ["ethernetif_init"]
+netif_link = ["link_chg_cb"]
+# UDP receive callbacks: DHCP's, and flexPTP's (its lwIP NSD, nsd_lwip.c).
+udp_recv = ["dhcp_recv", "ptp_receive_cb"]
+# TCP's callbacks. No application TCP PCB exists; lwIP's own default receive is the only one.
+tcp_callbacks = ["tcp_recv_null"]
+# A custom pbuf's free function: IP fragmentation's.
+pbuf_custom = ["ipfrag_free_pbuf_custom"]
+# Address conflict detection's callback into DHCP.
+acd_callbacks = ["dhcp_conflict_callback"]
+# Every command the CLI can dispatch: this firmware's (cmds.c), flexPTP's (cli_cmds.c), its
+# Kalman servo's, and the port's `ptp pps`.
+cli_commands = ["os_info", "start_flexptp", "eth_info", "eth_stats", "ptp_cfg",
+                "CB_reset", "CB_offset", "CB_log", "CB_time", "CB_master", "CB_ptpinfo",
+                "CB_ptpdomain", "CB_addend", "CB_transportType", "CB_delayMechanism", "CB_transpec",
+                "CB_profile", "CB_tlv", "CB_profile_flags", "CB_logPeriod", "CB_coarseThreshold",
+                "CB_priority", "CB_pps", "sts", "sgs", "stms"]
+# The PHY driver's per-model operations. Only one model is fitted, but the table holds them all.
+phy_ops = ["phy_fetch_link_status_DP83848", "phy_fetch_link_status_DP83TC813",
+           "phy_fetch_link_status_DP83TD510E", "phy_fetch_link_status_LAN8670",
+           "phy_fetch_link_status_LAN8720A", "phy_fetch_link_status_RTL8201F",
+           "phy_int_handler_DP83848", "phy_int_handler_DP83TC813", "phy_int_handler_DP83TD510E",
+           "phy_int_handler_LAN8670", "phy_int_handler_LAN8720A", "phy_int_handler_RTL8201F",
+           "phy_setup_int_DP83848", "phy_setup_int_DP83TC813", "phy_setup_int_DP83TD510E",
+           "phy_setup_int_LAN8670", "phy_setup_int_LAN8720A", "phy_setup_int_RTL8201F"]
+# The UART's callbacks. USE_HAL_UART_REGISTER_CALLBACKS is 1, so each is a pointer: the HAL's
+# weak defaults, and the two lib/io/serial_io.c registers.
+uart_callbacks = ["HAL_UARTEx_RxEventCallback", "HAL_UARTEx_RxFifoFullCallback",
+                  "HAL_UARTEx_TxFifoEmptyCallback", "HAL_UARTEx_WakeupCallback",
+                  "HAL_UART_AbortCpltCallback", "HAL_UART_AbortReceiveCpltCallback",
+                  "HAL_UART_AbortTransmitCpltCallback", "HAL_UART_ErrorCallback",
+                  "HAL_UART_RxCpltCallback", "HAL_UART_RxHalfCpltCallback",
+                  "HAL_UART_TxCpltCallback", "HAL_UART_TxHalfCpltCallback",
+                  "serial_io_rx_cplt", "serial_io_tx_cplt"]
+uart_rx_isr = ["UART_RxISR_8BIT", "UART_RxISR_8BIT_FIFOEN", "UART_RxISR_16BIT",
+               "UART_RxISR_16BIT_FIFOEN"]
+# What the UART driver installs as the DMA channel's callbacks.
+uart_dma = ["UART_DMATransmitCplt", "UART_DMATxHalfCplt", "UART_DMAError", "UART_DMAAbortOnError"]
+# embfmt's conversion handlers (lib/io/embfmt.c).
+fmt = ["pfn_char", "pfn_double", "pfn_integer", "pfn_literal_percent", "pfn_string"]
+
+# For each function that calls through a pointer, every function it can reach that way. A key
+# matches the function and its .part/.constprop clones; keys absent from one image (dbg or opt,
+# whose inlining differs) are fine. An empty list is a claim that every pointer it calls through
+# is NULL in this firmware, or is not a call, and says which.
+[indirect]
+# FreeRTOS. The port's handlers end in `bx` to EXC_RETURN, which is an exception return.
+PendSV_Handler = []
+SVC_Handler = ["vPortSVCHandler_C"]
+vRestoreContextOfFirstTask = []
+prvTimerTask = ["TimerCallback", "@pended"]
+prvProcessExpiredTimer = ["TimerCallback"]
+prvReloadTimer = ["TimerCallback"]
+prvProcessReceivedCommands = ["@pended", "TimerCallback"]
+TimerCallback = ["@os_timers"]
+prvCallForEachTask = ["prvTaskStatusArrayWriter"]
+prvForEachTaskInList = ["prvTaskStatusArrayWriter"]
+
+# lwIP.
+tcpip_thread = ["@tcpip_msgs", "@lwip_timeouts", "@lwip_cyclic"]
+tcpip_thread_handle_msg = ["@tcpip_msgs"]
+sys_check_timeouts = ["@lwip_timeouts", "@lwip_cyclic"]
+lwip_cyclic_timer = ["@lwip_cyclic"]
+netif_add = ["@netif_init", "@netif_link"]
+netif_set_link_up = ["@netif_link"]
+netif_set_link_down = ["@netif_link"]
+ethernet_output = ["@netif_linkoutput"]
+ip4_output_if_opt_src = ["@netif_output"]
+ip4_frag = ["@netif_output", "@pbuf_custom"]
+pbuf_free = ["@pbuf_custom"]
+udp_input = ["@udp_recv"]
+dhcp_recv = []
+igmp_start = []                   # netif->igmp_mac_filter: the driver sets none
+igmp_joingroup_netif = []
+igmp_leavegroup_netif = []
+acd_tmr = ["@acd_callbacks"]
+acd_restart = ["@acd_callbacks"]
+acd_arp_reply = ["@acd_callbacks"]
+acd_handle_arp_conflict = ["@acd_callbacks"]
+acd_put_in_passive_mode = ["@acd_callbacks"]
+acd_netif_ip_addr_changed = ["@acd_callbacks"]
+tcp_input = ["@tcp_callbacks"]
+tcp_process = ["@tcp_callbacks"]
+tcp_listen_input = ["@tcp_callbacks"]
+tcp_input_delayed_close = ["@tcp_callbacks"]
+tcp_process_refused_data = ["@tcp_callbacks"]
+tcp_slowtmr = ["@tcp_callbacks"]
+tcp_abandon = ["@tcp_callbacks"]
+
+# flexPTP.
+task_ptp = ["ptp_send_follow_up", "ptp_send_pdelay_resp_follow_up"]   # a transmit's timestamp callback
+ptp_log_enable = ["ptp_log_def_en"]
+ptp_invoke_user_event_cb = ["flexptp_user_event_cb"]
+ptp_perform_correction = []       # S.slave.syncCb: ptp_set_sync_callback() is never called
+
+# This firmware.
+rx_thread = ["@netif_input"]
+process_cli_line = ["@cli_commands"]
+ptp_nsd_igmp_join_leave = ["igmp_joingroup", "igmp_leavegroup"]   # one or the other, by pointer
+vembfmt = ["@fmt"]
+ETHHW_ProcessTx = ["ptp_transmit_cb"]                    # a descriptor's tsCbPtr
+ETHHW_setupPHY = ["@phy_ops"]
+phy_get_link_status = ["@phy_ops"]
+
+# ST's HAL.
+HAL_UART_Init = ["HAL_UART_MspInit"]
+HAL_UART_IRQHandler = ["@uart_rx_isr", "@uart_callbacks"]
+HAL_DMA_IRQHandler = ["@uart_dma"]
+UART_DMATransmitCplt = ["@uart_callbacks"]
+UART_DMATxHalfCplt = ["@uart_callbacks"]
+UART_DMAError = ["@uart_callbacks"]
+UART_DMAAbortOnError = ["@uart_callbacks"]
+UART_EndTransmit_IT = ["@uart_callbacks"]
+UART_RxISR_8BIT = ["@uart_callbacks"]
+UART_RxISR_8BIT_FIFOEN = ["@uart_callbacks"]
+UART_RxISR_16BIT = ["@uart_callbacks"]
+UART_RxISR_16BIT_FIFOEN = ["@uart_callbacks"]
+
+# newlib, and the C runtime's start-up code.
+__libc_init_array = ["@init_array"]
+__libc_fini_array = ["@fini_array"]
+_strtod_l = ["__ascii_mbtowc"]    # the locale's mbtowc
+deregister_tm_clones = []         # _ITM_deregisterTMCloneTable, a weak reference that is NULL
+
+# Recursion, bounded: `caller = "callee"` says that call is made at most once on any chain.
+[recursion]
+# A fragment's custom free releases the pbuf it was cut from (ip4_frag.c), and that one is not a
+# fragment: its own free does not come back here.
+ipfrag_free_pbuf_custom = "pbuf_free"
+# Address conflict detection calls DHCP back, and DHCP sets the address again (acd.c, dhcp.c).
+# DECLINE sets 0.0.0.0, which acd_netif_ip_addr_changed() ignores; IP_OK binds the address the
+# netif already has, so it does not change again.
+dhcp_conflict_callback = "netif_set_addr"
+dhcp_bind = "netif_set_addr"
+
+# Functions whose address is taken but that no indirect call in the image reaches, each with why.
+[unreached]
+__libc_fini_array = "registered with atexit() by register_fini; exit() is not in the image"
+__ascii_wctomb = "the C locale's wctomb, in __global_locale; nothing in the image calls through it"
+prvTaskExitError = "the return address pxPortInitialiseStack() gives a task; no task returns"

@@ -1,5 +1,8 @@
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
+# checks.py for //tools/stack, whose tables must give the interrupt priorities it asserts.
+exports_files(["checks.py"])
+
 # Run under sh_test rather than py_test: the project needs no rules_python today (D2), and these
 # tests import only the standard library. If rules_python arrives for another reason, this
 # should become a py_test.

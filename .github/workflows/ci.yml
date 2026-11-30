@@ -26,9 +26,11 @@ jobs:
           - project: flexptp_demo_stm32h563/flexptp_threadx_netx_demo
             target: flexptp-demo
             cxx_rules: //tools/ci:cxx_rules_test
+            stack_bound: //tools/stack:threadx_test
           - project: flexptp_demo_stm32h563/flexptp_freertos_lwip_demo
             target: flexptp-demo-freertos
             cxx_rules: //tools/ci:cxx_rules_freertos_test
+            stack_bound: //tools/stack:freertos_test
 
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +56,12 @@ jobs:
       # release image is the one that ships; the optimiser decides what survives into it.
       - name: Check the C++ rules on this image
         run: bazel test --config=${{ matrix.config }} ${{ matrix.cxx_rules }}
+
+      # The static stack bound of every thread, and of the main stack, on the image this job built:
+      # phase 7 of docs/static_analysis_plan.md. The Tests job runs it on the fastbuild image; the
+      # optimiser's inlining moves frames, so each configuration is bounded on its own.
+      - name: Bound the stacks on this image
+        run: bazel test --config=${{ matrix.config }} --test_output=errors ${{ matrix.stack_bound }}
 
       - uses: actions/upload-artifact@v4
         with:

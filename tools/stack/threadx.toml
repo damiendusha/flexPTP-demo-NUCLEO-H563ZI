@@ -1,0 +1,239 @@
+# Stack bounds for the ThreadX / NetX Duo firmware, read by stack_bound.py. README.md beside this
+# file says what each section is for and how to keep it.
+
+# Kept free on every stack over its bound, as a fraction of the stack.
+margin = 0.10
+
+[thread_overhead]
+# Every thread starts in ThreadX's shell, which calls the entry through a pointer.
+shell = "_tx_thread_shell_entry"
+# What the core pushes onto an interrupted thread's stack: 8 words, 18 more for the FPU's lazily
+# stacked s0-s15 and FPSCR, and 4 bytes of alignment.
+exception_frame = 108
+# What PendSV saves there on top, switching the thread out: r4-r11, s16-s31 and LR.
+# threadx/ports/cortex_m33/gnu/src/tx_thread_schedule.S, the STMDB/VSTMDB/STMDB on r12.
+context_save = 100
+
+# Every thread, its entry and its configured stack in bytes. Checked against the board on
+# 2026-11-30: `tools/hil/swd.py stacks` reads each thread's size from its TX_THREAD, and every one
+# matched (on dbg images ThreadX reports 4 bytes less). The same read gives each thread's measured
+# use after S8, and every one was under its bound here.
+[[thread]]
+name = "init"
+entry = "task_startup"
+stack = 2048        # main.c, attr.stack_size
+
+[[thread]]
+name = "serialio"
+entry = "serial_io_thread"
+stack = 2048        # lib/io/serial_io.c
+
+[[thread]]
+name = "cli"
+entry = "task_cli"
+stack = 2560        # lib/cli/cli.c, CLI_STACK_SIZE
+
+[[thread]]
+name = "rx"
+entry = "rx_thread"
+stack = 2048        # eth/eth_drv_netxduo.c
+
+[[thread]]
+name = "phy"
+entry = "phy_thread"
+stack = 1024        # eth/eth_drv_netxduo.c
+
+[[thread]]
+name = "ptpts"
+entry = "ptp_tx_ts_thread"
+stack = 1024        # ptp/ptp_tx_timestamp.c
+
+[[thread]]
+name = "ptp"
+entry = "task_ptp"
+stack = 2048        # flexPTP's ptp_defs.h, FLEXPTP_TASK_STACK_SIZE
+
+[[thread]]
+name = "eth ip"
+entry = "_nx_ip_thread_entry"
+stack = 2048        # eth/ethernet_netxduo.c, ETH_IP_THREAD_STACK_BYTES
+
+[[thread]]
+name = "NetX DHCP Client"
+entry = "_nx_dhcp_thread_entry"
+stack = 4096        # NetX Duo's nxd_dhcp_client.h, NX_DHCP_THREAD_STACK_SIZE
+
+[[thread]]
+name = "System Timer Thread"
+entry = "_tx_timer_thread_entry"
+stack = 1024        # tx_user.h, TX_TIMER_THREAD_STACK_SIZE
+
+[main_stack]
+# The reset path, which ends in tx_kernel_enter() and never returns. The stack's size is the
+# image's _Min_Stack_Size.
+roots = ["Reset_Handler"]
+exception_frame = 108
+
+# Every handler the vector table points at, with the priority it runs at: those
+# tools/hil/checks.py's EXPECTED_IRQ_PRIORITIES_THREADX asserts on the board (the faults at 0,
+# PendSV and SVCall at 15, SysTick 4, ETH 7, the console 12). HardFault is -1, fixed by the core.
+# Default_Handler, for every interrupt this firmware does not enable, is placed above everything:
+# it is an endless loop, and reaching it is already a fault.
+[handlers]
+HardFault_Handler = -1
+MemManage_Handler = 0
+BusFault_Handler = 0
+UsageFault_Handler = 0
+Default_Handler = -2
+SysTick_Handler = 4
+ETH_IRQHandler = 7
+USART3_IRQHandler = 12
+GPDMA1_Channel0_IRQHandler = 12
+PendSV_Handler = 15
+
+# Sets of targets, named once and used as `@name` below. `@init_array` and `@fini_array` are read
+# from the image.
+[groups]
+# Every suspension cleanup a blocked thread can carry: ThreadX's, and NetX Duo's for the packet
+# pool and the UDP socket.
+tx_cleanup = ["_tx_byte_pool_cleanup", "_tx_event_flags_cleanup", "_tx_mutex_cleanup",
+              "_tx_queue_cleanup", "_tx_semaphore_cleanup", "_nx_packet_pool_cleanup",
+              "_nx_udp_bind_cleanup", "_nx_udp_receive_cleanup"]
+# Every timer's expiration function: a thread's own timeout, NetX Duo's IP and DHCP timers, and
+# flexPTP's heartbeat (an osTimer, which ST's wrapper hands to tx_timer_create directly).
+tx_timer = ["_tx_thread_timeout", "_nx_ip_periodic_timer_entry", "_nx_dhcp_timeout_entry",
+            "ptp_heartbeat_tmr_cb"]
+# The one network driver, behind every nx_interface_link_driver_entry.
+netx_driver = ["nx_h563_eth_driver"]
+# What nx_arp_enable(), nx_icmp_enable() and nx_igmp_enable() install in the IP instance for its
+# thread to call. TCP, RARP, fragmentation, NAT and forwarding are not enabled; their pointers
+# stay NULL, and every call through one is behind a NULL test.
+netx_ip_hooks = ["_nx_arp_periodic_update", "_nx_arp_queue_process", "_nx_icmp_queue_process",
+                 "_nx_igmp_periodic_processing", "_nx_igmp_queue_process"]
+# The protocol receive functions the enabled protocols install.
+netx_receive = ["_nx_icmp_packet_receive", "_nx_igmp_packet_receive", "_nx_udp_packet_receive"]
+# UDP receive notifications: the DHCP client's socket, and flexPTP's two (nsd_netxduo.c).
+netx_udp_notify = ["_nx_dhcp_udp_receive_notify", "ptp_udp_receive"]
+# The NSD lifecycle's operations table (nsd_netxduo.c), called from lib/ptp/ptp_nsd_lifecycle.cpp.
+nsd_ops = ["nsd_l2_register", "nsd_l2_unregister", "nsd_multicast", "nsd_socket_bind",
+           "nsd_socket_create", "nsd_socket_delete", "nsd_socket_notify"]
+# Every command the CLI can dispatch: this firmware's (cmds.c), flexPTP's (cli_cmds.c), its
+# Kalman servo's, and the port's `ptp pps`.
+cli_commands = ["os_info", "start_flexptp", "eth_info", "eth_stats", "ptp_cfg",
+                "CB_reset", "CB_offset", "CB_log", "CB_time", "CB_master", "CB_ptpinfo",
+                "CB_ptpdomain", "CB_addend", "CB_transportType", "CB_delayMechanism", "CB_transpec",
+                "CB_profile", "CB_tlv", "CB_profile_flags", "CB_logPeriod", "CB_coarseThreshold",
+                "CB_priority", "CB_pps", "sts", "sgs", "stms"]
+# The PHY driver's per-model operations. Only one model is fitted, but the table holds them all.
+phy_ops = ["phy_fetch_link_status_DP83848", "phy_fetch_link_status_DP83TC813",
+           "phy_fetch_link_status_DP83TD510E", "phy_fetch_link_status_LAN8670",
+           "phy_fetch_link_status_LAN8720A", "phy_fetch_link_status_RTL8201F",
+           "phy_int_handler_DP83848", "phy_int_handler_DP83TC813", "phy_int_handler_DP83TD510E",
+           "phy_int_handler_LAN8670", "phy_int_handler_LAN8720A", "phy_int_handler_RTL8201F",
+           "phy_setup_int_DP83848", "phy_setup_int_DP83TC813", "phy_setup_int_DP83TD510E",
+           "phy_setup_int_LAN8670", "phy_setup_int_LAN8720A", "phy_setup_int_RTL8201F"]
+# The UART's callbacks. USE_HAL_UART_REGISTER_CALLBACKS is 1, so each is a pointer: the HAL's
+# weak defaults, and the two lib/io/serial_io.c registers.
+uart_callbacks = ["HAL_UARTEx_RxEventCallback", "HAL_UARTEx_RxFifoFullCallback",
+                  "HAL_UARTEx_TxFifoEmptyCallback", "HAL_UARTEx_WakeupCallback",
+                  "HAL_UART_AbortCpltCallback", "HAL_UART_AbortReceiveCpltCallback",
+                  "HAL_UART_AbortTransmitCpltCallback", "HAL_UART_ErrorCallback",
+                  "HAL_UART_RxCpltCallback", "HAL_UART_RxHalfCpltCallback",
+                  "HAL_UART_TxCpltCallback", "HAL_UART_TxHalfCpltCallback",
+                  "serial_io_rx_cplt", "serial_io_tx_cplt"]
+uart_rx_isr = ["UART_RxISR_8BIT", "UART_RxISR_8BIT_FIFOEN", "UART_RxISR_16BIT",
+               "UART_RxISR_16BIT_FIFOEN"]
+# What the UART driver installs as the DMA channel's callbacks.
+uart_dma = ["UART_DMATransmitCplt", "UART_DMATxHalfCplt", "UART_DMAError", "UART_DMAAbortOnError"]
+# embfmt's conversion handlers (lib/io/embfmt.c).
+fmt = ["pfn_char", "pfn_double", "pfn_integer", "pfn_literal_percent", "pfn_string"]
+
+# For each function that calls through a pointer, every function it can reach that way. A key
+# matches the function and its .part/.constprop clones; keys absent from one image (dbg or opt,
+# whose inlining differs) are fine. An empty list is a claim that every pointer it calls through
+# is NULL in this firmware, and says which.
+[indirect]
+# ThreadX. No notify callback is ever registered: tx_*_notify() is called only for the stack
+# error handler (main.c).
+_tx_thread_shell_entry = ["_tx_mutex_thread_release"]     # plus the thread's entry, per thread
+_tx_thread_terminate = ["@tx_cleanup", "_tx_mutex_thread_release"]
+_tx_thread_timeout = ["@tx_cleanup"]
+_tx_timer_thread_entry = ["@tx_timer"]
+_tx_thread_stack_error_handler = ["app_stack_error_handler"]
+_tx_event_flags_set = []          # events_set_notify
+_tx_queue_send = []               # queue_send_notify
+_tx_semaphore_ceiling_put = []    # semaphore_put_notify
+
+# NetX Duo.
+_nx_ip_thread_entry = ["@netx_driver", "@netx_ip_hooks"]
+_nx_ip_driver_packet_send = ["@netx_driver", "_nx_arp_packet_send", "_nx_arp_entry_allocate"]  # and ARP, when the next hop is unresolved
+_nx_ip_deferred_link_status_process = ["@netx_driver"]    # and the link status callback: none
+_nx_ip_packet_receive = ["_nx_ipv4_packet_receive"]       # the packet filter is NULL
+_nx_ipv4_packet_receive = ["@netx_receive"]               # fragments, NAT, forwarding: NULL
+_nx_ip_dispatch_process = ["@netx_receive"]               # raw IP and TCP: NULL
+_nx_ip_interface_address_set = []                         # address change notifies: none
+_nx_icmp_packet_process = ["_nx_icmpv4_packet_process"]
+_nx_udp_packet_receive = ["@netx_udp_notify"]
+_nx_arp_packet_receive = ["_nx_arp_entry_allocate"]       # conflict and gratuitous handlers: none
+_nx_arp_packet_send = ["@netx_driver"]
+_nx_arp_queue_send = ["@netx_driver"]
+_nx_igmp_multicast_interface_join_internal = ["@netx_driver"]
+_nx_igmp_multicast_interface_leave_internal = ["@netx_driver"]
+nx_link_multicast_join = ["@netx_driver"]
+nx_link_multicast_leave = ["@netx_driver"]
+nx_link_raw_packet_send = ["@netx_driver"]
+nx_link_vlan_interface_status_change = ["@netx_driver"]
+nx_link_ethernet_packet_received = ["ptp_l2_receive"]     # the link receive queue's callback
+# The DHCP client: its state-change and user-option callbacks are never registered, and the one
+# other pointer is the driver, for a send from 0.0.0.0.
+_nx_dhcp_thread_entry = ["@netx_driver"]
+_nx_dhcp_interface_start = []
+_nx_dhcp_send_request_internal = []
+_nx_dhcp_client_send_with_zero_source_address = ["@netx_driver"]
+_nx_dhcp_packet_process = []
+_nx_dhcp_timeout_process = []
+
+# flexPTP.
+task_ptp = ["ptp_send_follow_up", "ptp_send_pdelay_resp_follow_up"]   # a transmit's timestamp callback
+ptp_log_enable = ["ptp_log_def_en"]
+ptp_invoke_user_event_cb = ["flexptp_user_event_cb"]
+ptp_perform_correction = []       # S.slave.syncCb: ptp_set_sync_callback() is never called
+
+# This firmware.
+process_cli_line = ["@cli_commands"]
+ptp_nsd_lifecycle_configure = ["@nsd_ops"]
+ptp_nsd_lifecycle_teardown = ["@nsd_ops"]
+_ZN12_GLOBAL__N_1L11destroy_allEP15PtpNsdLifecycle = ["@nsd_ops"]
+_ZN12_GLOBAL__N_1L10build_ipv4EP15PtpNsdLifecycle = ["@nsd_ops"]
+_ZN12_GLOBAL__N_1L11build_802_3EP15PtpNsdLifecycle = ["@nsd_ops"]
+vembfmt = ["@fmt"]
+ETHHW_ProcessTx = ["ptp_tx_timestamp_from_isr"]          # a descriptor's tsCbPtr
+ETHHW_setupPHY = ["@phy_ops"]
+phy_get_link_status = ["@phy_ops"]
+phy_refresh_link_status = ["@phy_ops"]
+
+# ST's HAL.
+HAL_UART_Init = ["HAL_UART_MspInit"]
+HAL_UART_IRQHandler = ["@uart_rx_isr", "@uart_callbacks"]
+HAL_DMA_IRQHandler = ["@uart_dma"]
+UART_DMATransmitCplt = ["@uart_callbacks"]
+UART_DMATxHalfCplt = ["@uart_callbacks"]
+UART_DMAError = ["@uart_callbacks"]
+UART_DMAAbortOnError = ["@uart_callbacks"]
+UART_EndTransmit_IT = ["@uart_callbacks"]
+UART_RxISR_8BIT = ["@uart_callbacks"]
+UART_RxISR_8BIT_FIFOEN = ["@uart_callbacks"]
+UART_RxISR_16BIT = ["@uart_callbacks"]
+UART_RxISR_16BIT_FIFOEN = ["@uart_callbacks"]
+
+# newlib.
+__libc_init_array = ["@init_array"]
+__libc_fini_array = ["@fini_array"]
+_strtod_l = ["__ascii_mbtowc"]
+
+# Functions whose address is taken but that no indirect call in the image reaches, each with why.
+# The tool fails on any address-taken function the table does not account for one way or another.
+[unreached]
+__libc_fini_array = "registered with atexit() by register_fini; exit() is not in the image"
+__ascii_wctomb = "the C locale's wctomb, in __global_locale; nothing in the image calls through it"
+app_stack_error_handler = "only ThreadX's stack checking calls it, and that is in dbg images alone (tx_user.h)"

@@ -1,0 +1,45 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# The static stack bound of each firmware image -- phase 7 of docs/static_analysis_plan.md, and
+# README.md beside this file. A test on the LINKED IMAGE, like //tools/ci:cxx_rules_test, so it
+# bounds what the board runs, vendored code and newlib included, in whatever configuration
+# `bazel test` is given: fastbuild under //..., and dbg and opt in CI's Build jobs.
+#
+# sh_test rather than py_test, for the reason tools/hil/BUILD.bazel gives: no rules_python (D2).
+[sh_test(
+    name = fw + "_test",
+    srcs = ["run_stack_bound.sh"],
+    args = [
+        "$(location %s)" % elf,
+        "$(location @arm_gnu_toolchain//:bin/arm-none-eabi-objdump)",
+        "$(location @arm_gnu_toolchain//:bin/arm-none-eabi-nm)",
+        "$(location %s.toml)" % fw,
+    ],
+    data = [
+        "%s.toml" % fw,
+        "stack_bound.py",
+        elf,
+        "@arm_gnu_toolchain//:bin/arm-none-eabi-nm",
+        "@arm_gnu_toolchain//:bin/arm-none-eabi-objdump",
+    ],
+    # The ELF is a target-platform artefact; the test itself runs on the host.
+    target_compatible_with = ["@platforms//os:linux"],
+) for fw, elf in [
+    ("threadx", "//projects/flexptp_demo_stm32h563/flexptp_threadx_netx_demo:flexptp-demo_elf"),
+    ("freertos", "//projects/flexptp_demo_stm32h563/flexptp_freertos_lwip_demo:flexptp-demo-freertos_elf"),
+]]
+
+# The tool's parsers and analysis, on synthetic images; and the tables' handler priorities against
+# those tools/hil/checks.py asserts on the board.
+sh_test(
+    name = "stack_bound_unittest",
+    srcs = ["run_unittest.sh"],
+    args = ["test_stack_bound"],
+    data = [
+        "freertos.toml",
+        "stack_bound.py",
+        "test_stack_bound.py",
+        "threadx.toml",
+        "//tools/hil:checks.py",
+    ],
+)
