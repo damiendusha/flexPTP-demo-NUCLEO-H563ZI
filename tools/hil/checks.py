@@ -945,6 +945,7 @@ def check_ptp_flood(board: Board, ctx: Context) -> CheckResult:
                                          SLAVE and staying there)
       * `ptp.drop_txts` stayed tiny     (the one counter that CANNOT legitimately track the
                                          flood -- finding U5, at the assertion below)
+      * `rx.ts_stray` did not move      (every frame waited for its timestamp -- finding F82)
 
     The 120 s default is not arbitrary. The queues have to fill before any of it bites; a 30 s
     flood survives even the broken firmware, so a short run proves nothing.
@@ -1060,6 +1061,20 @@ def check_ptp_flood(board: Board, ctx: Context) -> CheckResult:
                 f"ptp.drop_txts moved by {drop_txts} during the flood (bound is "
                 f"{FLOOD_MAX_DROP_TXTS}) -- transmit timestamps are being requested for "
                 "frames that did not ask for one; see finding U5", data)
+
+        # 5. And `rx.ts_stray` must not move at all. A flood used to drive it into the
+        #    hundreds of thousands, in equal halves, and that was put down to RBU and called
+        #    designed behaviour. It was finding F82: a context slot the receive thread still held
+        #    was taken as written, the frame went up unstamped and its timestamp was orphaned.
+        #    Since the fix every image holds it at zero under this flood, while rx.ts_deferred
+        #    takes the load. Asserted only when read, as above.
+        if "rx.ts_stray" in before and "rx.ts_stray" in after:
+            strays = data["counter_delta"].get("rx.ts_stray", 0)
+            if strays != 0:
+                return CheckResult(
+                    "ptp_flood", Status.FAIL,
+                    f"rx.ts_stray moved by {strays} during the flood -- frames went up without the "
+                    "timestamps the MAC took for them; see finding F82", data)
 
     if data.get("drop_txts_asserted"):
         txts_note = f", drop_txts {data['counter_delta'].get('ptp.drop_txts', 0)}"
