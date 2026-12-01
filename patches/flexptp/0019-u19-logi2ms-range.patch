@@ -1,0 +1,70 @@
+From 99af32540c523fcad3558ee1b7003147dd66cb8f Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Tue, 1 Dec 2026 12:13:36 +1000
+Subject: [PATCH] ptp_logi2ms: clamp the interval to the table, and give
+ PTP_LOGPER_MAX its entry
+
+ptp_logi2ms() indexes sLogIntervalMs[logi + 6] with no check. Its logi
+is often a logMessageInterval straight off the wire: an Announce's, in
+bmca.c, when the master changes, and a Sync's, in slave.c. Any int8_t
+can arrive there, and anything outside -6..3 reads past one end of the
+table or the other, by up to 244 bytes.
+
+On a Cortex-M the read does not fault; it returns whatever constant
+sits beside the table, and that becomes the master's announce period,
+and so its receipt timeout, or the sync period the statistics filter
+uses. Zero, which the terminating element supplies for 4, makes the
+timeout zero: the slave declares its master lost two heartbeats after
+every Announce.
+
+4 is no edge case. It is PTP_LOGPER_MAX, the longest period flexPTP's
+own settings allow, and a 16 s Announce interval is within the range
+IEEE 1588's default profiles allow (0 to 4). The table stopped one
+entry short of it.
+
+Add the 16 s entry, and clamp logi to the table's range before the
+look-up: the shortest period for anything shorter, 16 s for anything
+longer. The terminating zero stays, for ptp_ms2logi().
+
+Found by fuzzing flexPTP's receive path under UBSan, which reported the
+out-of-bounds index on an Announce with logMessageInterval 38.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/flexptp/format_utils.c | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/src/flexptp/format_utils.c b/src/flexptp/format_utils.c
+index 35b8ed7..07f5603 100644
+--- a/src/flexptp/format_utils.c
++++ b/src/flexptp/format_utils.c
+@@ -5,14 +5,25 @@
+ #include <string.h>
+ 
+ #define LOG_INTERVAL_LOOKUP_OFFSET (6) ///< Index associated with the 1s logarithmic interval.
++#define LOG_INTERVAL_MIN (-6)          ///< The shortest interval in the table, 2^-6 s
++#define LOG_INTERVAL_MAX (4)           ///< The longest, 2^4 s: PTP_LOGPER_MAX
+ 
+ /**
+  * Lookup table for log msg. period to ms conversion (ms values are floor-rounded).
+  */ 
+-static uint16_t sLogIntervalMs[] = { 15, 31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 0 }; // terminating zero as last element
++static uint16_t sLogIntervalMs[] = { 15, 31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000, 0 }; // terminating zero as last element
+ 
+ // log interval to milliseconds
+ uint16_t ptp_logi2ms(int8_t logi) {
++	// Clamped to the table: logi is often a logMessageInterval straight off the wire -- an
++	// Announce's, a Sync's -- and any int8_t may arrive there. Unclamped, a value outside -6..3
++	// read past either end of the table, and 4, the largest period PTP_LOGPER_MAX allows, read the
++	// terminating zero: a period of no time at all.
++	if (logi < LOG_INTERVAL_MIN) {
++		logi = LOG_INTERVAL_MIN;
++	} else if (logi > LOG_INTERVAL_MAX) {
++		logi = LOG_INTERVAL_MAX;
++	}
+ 	return sLogIntervalMs[logi + LOG_INTERVAL_LOOKUP_OFFSET];
+ }
+ 
+-- 
+2.53.0
+

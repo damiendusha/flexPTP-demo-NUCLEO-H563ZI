@@ -10,6 +10,9 @@
 //        was parsed partly from the previous message's bytes, a PTPv1 message as PTPv2.
 //   U13  the slave took Sync and Follow_Up from any sender, and a new Sync while it waited for a
 //        Follow_Up was ignored rather than restarting the cycle.
+//   U19  an Announce's logMessageInterval indexed a table of periods unchecked: outside -6..3 it
+//        read past the table, and 4 -- a 16 s interval, flexPTP's own PTP_LOGPER_MAX -- read its
+//        terminating zero, a receipt timeout of nothing. Found by the fuzzer (tools/fuzz).
 //
 // Interference is injected both BEFORE the master's Sync and BETWEEN the Sync and its
 // Follow_Up. The two placements break different things -- before, without U13's restart; between,
@@ -70,7 +73,7 @@ class Engine : public ::testing::Test {
         fake_advance_ns(kTickNs);
         if ((announce_clock_ += kTickNs) >= 1000000000LL) {
             announce_clock_ = 0;
-            rx(wire::announce(announcer_, ann_seq_++, announcer_prio_, announcer_.id));
+            rx(wire::announce(announcer_, ann_seq_++, announcer_prio_, announcer_.id, 248, announce_log_interval_));
         }
         ptp_heartbeat_tmr_cb();
         task_ptp();
@@ -141,6 +144,7 @@ class Engine : public ::testing::Test {
 
     Port announcer_ = kMaster;
     uint8_t announcer_prio_ = 100;
+    int8_t announce_log_interval_ = 1;    // what the Announces' header says; they are sent every second
     int64_t announce_clock_ = 0;
     uint16_t ann_seq_ = 0, sync_seq_ = 100;
     uint32_t delreqs_seen_ = 0;
@@ -329,6 +333,40 @@ TEST_F(Engine, U13_ANewSyncFromTheMasterRestartsTheCycle) {
         done += cycles() - c0;
     }
     EXPECT_EQ(done, 10u);
+}
+
+// ---- U19: the announce interval --------------------------------------------------------------
+
+TEST_F(Engine, U19_ASixteenSecondAnnounceIntervalKeepsTheMaster) {
+    // A 16 s announce interval is within the default profiles' range. Its timeout was zero, so
+    // the slave lost its master two heartbeats after each Announce and every cycle in between.
+    announce_log_interval_ = 4;
+    become_slave();
+    for (int i = 0; i < 5; i++) cycle();
+    const uint32_t syncs0 = syncs();
+    EXPECT_EQ(cycles_over(10), 10u);
+    EXPECT_EQ(syncs() - syncs0, 10u);
+    EXPECT_EQ(gPtpCoreState.bmca.state, PTP_BMCA_SLAVE) << "the master was timed out between its Announces";
+}
+
+TEST_F(Engine, U19_AnIntervalOutsideTheTableIsClampedToIt) {
+    // Each read past one end of the table: what ASan's global-buffer-overflow reports, and what
+    // made the fuzzer's first find. Clamped, the longest is 16 s and the shortest 15 ms -- which,
+    // for an Announce sent once a second, times the master out between Announces, so only the
+    // long ones are expected to keep it.
+    for (const int8_t interval : {int8_t{5}, int8_t{38}, int8_t{127}}) {
+        unreg_task_ptp();
+        fake_reset();
+        ASSERT_TRUE(reg_task_ptp());
+        task_ptp();
+        announce_log_interval_ = interval;
+        become_slave();
+        EXPECT_EQ(cycles_over(5), 5u) << "interval " << int{interval};
+    }
+    for (const int8_t interval : {int8_t{-7}, int8_t{-128}}) {
+        announce_log_interval_ = interval;
+        run_ns(3 * kSyncPeriodNs);   // only that it is read safely; ASan's to judge
+    }
 }
 
 TEST_F(Engine, U13_AForeignDelayRespIsIgnored) {

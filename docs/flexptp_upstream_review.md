@@ -1,13 +1,13 @@
 # flexPTP upstream review — `RC1.0-11` to `RC1.0-26`
 
-> **Status, 2026-11-30.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Eighteen findings,
-> U1–U18: five merged upstream (U2–U5, U7); twelve are filed (#20, #26, #34–#43) and open; U18 is
-> drafted and not yet filed; all thirteen are carried as
+> **Status, 2026-12-01.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Nineteen findings,
+> U1–U19: five merged upstream (U2–U5, U7); twelve are filed (#20, #26, #34–#43) and open; U18 and
+> U19 are drafted and not yet filed; all fourteen are carried as
 > [`//patches/flexptp`](../patches/flexptp/README.md) until they merge. The current
 > table is [`tools/upstream/README.md`](../tools/upstream/README.md). This document is the record
 > of how each was found and verified, in dated sections: §1–§5 the review of `RC1.0-17`
 > (September), §6 the move to `RC1.0-26`, §7 three more fixes and the final campaign, §8 U11–U14
-> and the release/debug verification, §9 U15 and U16, §10 U17, §11 U18.
+> and the release/debug verification, §9 U15 and U16, §10 U17, §11 U18, §12 U19, found by fuzzing.
 
 **§1–§5: the review of `RC1.0-17`.** Reviewed at pin `494e644a3218c5867ee7397c1e9c019667b664b1` (`RC1.0-17`, 2026-09-07), against the
 previous pin `76aaf67` (`RC1.0-11`). Six commits, 23 files, +600/−237.
@@ -914,4 +914,42 @@ the same thing and compiles to the same load: the release images of both firmwar
 byte-identical with it. Both checked images pass S8 with it. On the host, `byte_order_test` pins
 the value; it passes either way, because the host places the array where the old read happens to
 work, so the checked image is what catches the defect. Not filed yet.
+
+## 12. Update — U19, found by fuzzing the receive path (2026-12-01)
+
+Phase 8 of [static_analysis_plan.md](static_analysis_plan.md) fuzzes flexPTP's engine on the host,
+as patched, OS-less on the test fake port: libFuzzer, with ASan and UBSan, feeding it any sequence
+of datagrams, receive times, heartbeats and setting changes, from seeds recorded against a
+simulated master (`patches/flexptp/test/fuzz/`). Within seconds of its first run, UBSan reported an
+index of 44 into an eleven-element array:
+
+```c
+static uint16_t sLogIntervalMs[] = { 15, 31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 0 }; // terminating zero as last element
+
+uint16_t ptp_logi2ms(int8_t logi) {
+	return sLogIntervalMs[logi + LOG_INTERVAL_LOOKUP_OFFSET];
+}
+```
+
+`logi` is often a `logMessageInterval` taken straight from a received header: an Announce's, in
+`bmca.c`, when the master changes, which becomes `masterAnnPer_ms` and so the master's receipt
+timeout; and a Sync's, in `slave.c`, which becomes the sync period the statistics filter uses. Any
+`int8_t` can arrive there; the fuzzer's Announce said 38. Outside -6..3 the look-up reads past one
+end of the table or the other, by up to 244 bytes.
+
+On the board the table is in flash in both images (`0x08020d9c` in ThreadX's, `0x080241ec` in
+FreeRTOS's), so the read cannot fault: it returns whatever constant is beside the table. And one
+value inside the standard's range is wrong without reading past anything. A 16 s announce interval
+is within what IEEE 1588's default profiles allow (0 to 4), and 4 is flexPTP's own
+`PTP_LOGPER_MAX` -- but the table stops one entry short, so 4 reads its terminating zero. The
+receipt timeout becomes zero, and the slave declares its master lost two heartbeats after every
+Announce: measured on the host, with a master whose Announces give 16 s, the slave completes no
+Sync cycle in ten.
+
+The fix (`0019`, branch `fix/u19-logi2ms-range`) gives the table its 16 s entry and clamps `logi`
+to the table before the look-up -- the shortest period below it, 16 s above. `rx_validation_test`
+gains two tests: that master keeps its slave for ten cycles (0 of 10 without the fix), and
+intervals past either end are read inside the table (one of five cycles at an interval of 5
+without it; under `--config=asan`, UBSan's report). The fuzzer's input is kept as a crash file in
+the fuzz target's corpus, whose replay fails under `--config=asan` without the fix. Not filed yet.
 
