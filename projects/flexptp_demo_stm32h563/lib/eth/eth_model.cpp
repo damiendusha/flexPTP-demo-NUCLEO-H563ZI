@@ -189,6 +189,26 @@ void EthModel::complete_tx(bool with_timestamp, std::uint32_t ts_s, std::uint32_
     tx_reap_ = static_cast<std::uint16_t>((tx_reap_ + 1) % tx_len_);
 }
 
+bool EthModel::rx_writable(std::uint16_t n) const {
+    if (n > rx_len_) {
+        return false;
+    }
+    for (std::uint16_t i = 0; i < n; i++) {
+        if (!(rx_ring_[(rx_cursor_ + i) % rx_len_].desc.DES3 & ETH_DMARXNDESCRF_OWN)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool EthModel::tx_outstanding() const {
+    return (tx_ring_[tx_reap_].desc.DES3 & ETH_DMATXNDESCWBF_OWN) != 0U;
+}
+
+void EthModel::skip_tx(std::uint32_t n) {
+    tx_reap_ = static_cast<std::uint16_t>((tx_reap_ + n) % tx_len_);
+}
+
 int EthModel::rx_descs_owned_by_app() const {
     int n = 0;
     for (std::uint16_t i = 0; i < rx_len_; i++) {
@@ -207,9 +227,10 @@ extern "C" int ETHHW_ReadCallback(ETHHW_EventDesc *evt) {
     if (evt->type != ETHHW_EVT_RX_READ) {
         return 0;
     }
+    const auto *p = static_cast<const std::uint8_t *>(evt->data.rx.payload);
     ethmodel::EthModel::rx_events().push_back(ethmodel::RxEvent{
         evt->data.rx.size, evt->data.rx.payload, evt->data.rx.ts_s, evt->data.rx.ts_ns,
-        evt->bd, evt->bd_ctx});
+        evt->bd, evt->bd_ctx, std::vector<std::uint8_t>(p, p + evt->data.rx.size)});
     return ethmodel::EthModel::read_callback_result();
 }
 

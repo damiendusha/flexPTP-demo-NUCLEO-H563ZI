@@ -540,6 +540,16 @@ fuzz_test(
     deps = [":eth_framer"],
 )
 
+# mac_drv.c's rings against the DMA model: like the ring tests, -no-pie and the host shims first.
+fuzz_test(
+    name = "mac_drv_ring_fuzz",
+    srcs = ["fuzz/mac_drv_ring_fuzz.cpp"],
+    copts = ["-Iprojects/flexptp_demo_stm32h563/lib/host"],
+    linkopts = ["-no-pie"],
+    seeds_srcs = ["fuzz/mac_drv_ring_seeds.cpp"],
+    deps = [":eth_model"],
+)
+
 fuzz_test(
     name = "ptp_ts_codec_fuzz",
     srcs = ["fuzz/ptp_ts_codec_fuzz.cpp"],

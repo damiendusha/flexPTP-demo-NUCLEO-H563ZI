@@ -6,7 +6,7 @@ Phase 8 of docs/static_analysis_plan.md; tools/fuzz/README.md says how to run th
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_fuzzing//fuzzing:cc_defs.bzl", "cc_fuzz_test")
 
-def fuzz_test(name, srcs, deps, seeds_srcs, seeds_deps = [], copts = [], size = "small", **kwargs):
+def fuzz_test(name, srcs, deps, seeds_srcs, seeds_deps = [], copts = [], linkopts = [], size = "small", **kwargs):
     """One fuzz target, in the package that calls this.
 
     Declares:
@@ -26,6 +26,7 @@ def fuzz_test(name, srcs, deps, seeds_srcs, seeds_deps = [], copts = [], size = 
       seeds_srcs: the seed generator's sources, whose main() calls fuzz::seeds_main().
       seeds_deps: what the generator needs.
       copts: for the harness.
+      linkopts: for the fuzzer and the regression test's binary.
       size: the regression test's size.
       **kwargs: passed to the regression test (tags, timeout).
     """
@@ -52,6 +53,7 @@ def fuzz_test(name, srcs, deps, seeds_srcs, seeds_deps = [], copts = [], size = 
             allow_empty = True,
         ),
         size = size,
+        linkopts = linkopts,
         # To the raw binary, the one target the macro does not already mark: the harnesses
         # depend on test fakes.
         testonly = True,

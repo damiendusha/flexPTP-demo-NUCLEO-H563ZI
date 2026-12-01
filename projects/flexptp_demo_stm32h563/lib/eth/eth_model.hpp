@@ -54,6 +54,9 @@ struct RxEvent {
     std::uint32_t ts_ns;
     ETHHW_DescFull *bd;
     ETHHW_DescFull *bd_ctx;
+    /** The payload as it was when the callback ran. The buffer is the DMA's again once the
+     *  descriptor is restored, which the driver may do before the caller looks. */
+    std::vector<std::uint8_t> bytes;
 };
 
 /** One transmit-timestamp callback as the driver dispatched it. */
@@ -113,6 +116,17 @@ class EthModel {
 
     /** How many RX descriptors the application currently owns (OWN clear). */
     int rx_descs_owned_by_app() const;
+
+    /** Whether the DMA could write the next @p n RX descriptors now: each still its own. A
+     *  harness asks before delivering, since the model refuses -- the DMA would have stopped. */
+    bool rx_writable(std::uint16_t n) const;
+
+    /** Whether a transmit is outstanding: the oldest the model has not completed is the DMA's. */
+    bool tx_outstanding() const;
+
+    /** Account for @p n transmits made and completed while the ring was idle, without making
+     *  them: the model's completion cursor moves on by @p n. Its caller moves the driver's. */
+    void skip_tx(std::uint32_t n);
 
     ETH_TypeDef *eth() const { return host_eth; }
     ETHHW_DescFull *rx_ring() const { return rx_ring_; }

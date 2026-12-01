@@ -11,6 +11,7 @@ from BCR (decision 18).
 | Target | What it feeds | Checked against |
 |---|---|---|
 | `//patches/flexptp/test:ptp_engine_fuzz` | flexPTP's real engine, as patched: any sequence of datagrams on either transport, receive times, heartbeats and setting changes, from seeds recorded against a simulated master | a bound on what the engine transmits per step; and `ptp_engine_replay_test`, that every seed replays its session and none depends on what ran before it |
+| `//projects/flexptp_demo_stm32h563/lib:mac_drv_ring_fuzz` | `mac_drv.c` against the Ethernet DMA model: frames with and without timestamps, timestamps written late, stray context descriptors, transmits and their completions, the receive thread holding and returning frames, interrupts masked and unmasked, and DMA writes inside the driver's own barriers | a reference of both rings: every frame up once, in order, with its own bytes and timestamp, and the whole ring the DMA's again at the end; every transmit copied whole, refused only when the ring is full, and every requested timestamp to its callback once, in order |
 | `//projects/flexptp_demo_stm32h563/lib:eth_framer_fuzz` | addresses and packet chains to the NetX Duo driver's framing | a reference header writer and a model of the buffer, byte for byte |
 | `//projects/flexptp_demo_stm32h563/lib:ptp_ts_codec_fuzz` | packet buffers of any headroom and alignment to the timestamp read | its contract: refuse under 12 bytes, otherwise the two words as stored |
 

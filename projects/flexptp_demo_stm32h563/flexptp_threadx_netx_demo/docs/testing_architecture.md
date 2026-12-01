@@ -525,6 +525,8 @@ flexPTP fixes the mutation is the fix's absence, and the override recipe above r
 | Mutation | Result |
 |---|---|
 | Drop `!(bd)->ext.inFlight` from `ETHHW_DESC_NEEDS_PROCESSING` (**F61**) | `RxRing.DoesNotRedeliverAFrameStillInFlight` fails |
+| Drop the in-flight markers `ETHHW_ProcessRx()` sets (**F61**) | `lib:mac_drv_ring_fuzz` fails on its seeds alone: a frame comes up twice |
+| Drop the deferral of a frame whose context descriptor the DMA still owns (**NX-01**) | `lib:mac_drv_ring_fuzz` fails on its seeds alone: a frame comes up before its timestamp is written |
 | Remove the `DMACRDTPR` write from `ETHHW_RestoreRXDesc` (**F71**) | `RxRing.RestoringWritesTheTailPointerToRestartTheEngine` fails |
 | Hoist `found` out of `ETHHW_ProcessTx`'s retry loop (**F57**) | six `TxRing` tests **time out** |
 | Widen the ordering delta to `int32_t` | `TxRing.DispatchesInOrderAcrossTheSixteenBitCounterWrap` fails |
