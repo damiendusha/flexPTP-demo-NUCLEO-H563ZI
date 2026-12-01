@@ -1,7 +1,7 @@
 # Static analysis and sanitizers — a coverage plan
 
-**Status: decided 2026-11-28. Phases 1–6 and 9 done and merged. Phase 7 done 2026-11-30,
-awaiting review before it merges. Phase 8 is not started.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
+**Status: decided 2026-11-28. Phases 1–7 and 9 done and merged. Phase 8 done 2026-12-01,
+awaiting review before it merges.** §1 lists what was in place before phase 1. The measurements in §2 are from a spike run that day on `74c2702`; they were
 not committed. The maintainer's decisions are in [§5](#5-decisions-taken) and are folded into the
 phases.
 
@@ -886,6 +886,54 @@ board; a host fuzzer explores far more of the input space. `rules_fuzzing` is on
 new module under D2 ([§0](bazel_migration.md#0-decisions-taken)), and libFuzzer wants clang —
 which Phase 6's `toolchains_llvm` config provides.
 
+*Done, 2026-12-01* (decisions 18–20). [`tools/fuzz/README.md`](../tools/fuzz/README.md) says how
+to run it.
+
+**What was built.** `rules_fuzzing` 0.8.0's `cc_fuzz_test`, with libFuzzer, ASan and UBSan from
+hermetic-llvm -- the MSan toolchain, which builds their runtimes from LLVM's source, about 8
+minutes on a cold cache -- under `--config=fuzz`; rules_fuzzing only chooses the engine.
+`tools/fuzz/defs.bzl`'s `fuzz_test()` adds to each target an ordinary library for its harness, so
+the lint and the warning gates reach it, and a seed generator with a test that the committed seeds
+are what it writes. UBSan is made fatal inside the binary (`fuzz_support.c`), since hermetic-llvm
+compiles it recoverable and a fuzzer would otherwise keep an input that triggers it.
+
+| Target | Feeds | Checks beyond the sanitizers |
+|---|---|---|
+| `patches/flexptp/test:ptp_engine_fuzz` | flexPTP's real engine, as patched, OS-less: datagrams on either transport at any receive time, heartbeats, setting changes; seeds recorded against a simulated master, so the fuzzer starts slaved, mastering, or in gPTP | a bound on what the engine transmits per step; and `ptp_engine_replay_test`, that every seed replays its session and none depends on what ran before it |
+| `lib:mac_drv_ring_fuzz` | `mac_drv.c` against the DMA model: frames, late and stray timestamps, transmits, the receive thread holding frames, interrupts masked, and DMA writes at the driver's own barriers | a reference of both rings: each frame up once, in order, with its own bytes and timestamp; each transmit timestamp to its callback once, in order |
+| `patches/flexptp/test:console_fuzz` | `lib/cli/cli.c` with flexPTP's commands registered on it, typed a few bytes per receive interrupt | stopping flexPTP leaves the CLI's table empty; `console_uut_test`, that a typed line reaches a handler at all |
+| `lib:eth_framer_fuzz`, `lib:ptp_ts_codec_fuzz` | the framer's header and appends; the codec's headroom and alignment | references, byte for byte |
+
+**What it found.** Four defects, each in its first minutes on a target, and each fixed with a test
+that fails without it; the input that found it is kept in the target's corpus as a crash file.
+
+- **U19**, flexPTP: `ptp_logi2ms()` indexed its table of periods with an Announce's or a Sync's
+  `logMessageInterval` unchecked -- up to 244 bytes past either end -- and 4, a 16 s interval in
+  the default profiles' range and flexPTP's own maximum, read its terminating zero: a master
+  timed out between its Announces. Patch `0019`.
+- **U20**, flexPTP: a far-future timestamp overflowed the `int64_t` nanosecond arithmetic,
+  undefined behaviour at four sites. Patch `0020` makes it wrap (decision 21 below).
+- **U21**, flexPTP: `hextoclkid()`, behind `ptp master prefer`, shifted a `uint64_t` by 64 on a
+  seventeenth hex digit -- from the console. Patch `0021`.
+- **F86**, this project's driver: transmit timestamps went out newest first once 32 768 frames
+  separated them from the last dispatch, the int16 distance from `txCntAcked` having no bound.
+  Now ordered by age back from the newest frame, which cannot wrap.
+
+The harnesses found three defects of their own on the way, each before it could mislead: an
+unsequenced pair of reads in the first input reader (GCC's replay and clang's fuzzer could have
+read the same corpus differently; the lint caught it), a C++ enum given a value outside its range,
+and flexPTP's settings surviving a restart, so that one input's profile became the next one's.
+
+**Measured.** After the fixes: the engine target ten minutes, 149 000 inputs, 2229 edges; the ring
+target five minutes, 116 000 inputs; the console five minutes, 412 000 inputs; nothing further.
+With the fixes removed one at a time, each target's crash file fails its replay under
+`--config=asan`, and reintroducing NX-01 or F61 fails the ring target's seeds alone.
+
+**In CI.** The corpus replay is a test like any other: the Tests, Sanitizers and MemorySanitizer
+jobs run it, the latter two selecting the fuzz targets by tag beside `cc_test`.
+`.github/workflows/fuzz.yml` fuzzes every target for five minutes nightly and on demand, keeping
+the corpora in the Actions cache; a failure uploads the input and does not block a push.
+
 ---
 
 ### Phase 9 — the ARM compiler: `15.3.rel1` to `15.3.rel2`
@@ -1042,6 +1090,14 @@ Asked and answered on 2026-12-01, at the start of Phase 8, after a spike of each
     fuzzing runs in a workflow of its own, nightly and on demand, a time box per target with the
     corpus kept between runs, and a crash fails that workflow without blocking a push.
 
+Asked and answered on 2026-12-01, in Phase 8, once both fixes had been prototyped:
+
+21. **U20 makes flexPTP's time arithmetic wrap**, in `uint64_t`, rather than dropping on receive
+    any message whose timestamp's seconds exceed 32 bits. The drop was prototyped and left nothing
+    for UBSan either; wrapping was chosen because it changes no result a valid timestamp gives and
+    drops nothing that was accepted before. A nonsense timestamp still yields a nonsense offset,
+    as any bad time from a misbehaving master does.
+
 ## 6. What stays uncovered
 
 - **Custom allocators hide memory errors from ASan**: ThreadX byte pools, NetX Duo packet pools
@@ -1058,5 +1114,11 @@ Asked and answered on 2026-12-01, at the start of Phase 8, after a spike of each
 - **Stack bounds rest on their tables** (Phase 7). A target missing from an indirect call's list is
   the one mistake `tools/stack/` cannot detect; review of the table covers it. The board's measured
   use, under every bound after S8, is a check on the tables but not a proof.
+- **Fuzzing reaches what has a host harness, as the host compiles it.** NetX Duo's and lwIP's own
+  parsers are not fuzzed here, nor the NSDs' glue around them, nor the application's commands
+  (`cmds.c`), which need the board; and the board's code generation is the checked image's to
+  catch (Phase 7). The ring target's concurrency is a model of one core's interrupt -- pending
+  until unmasked, and run at the driver's barriers -- not the DMA's real timing, which stays on
+  the bench. The open-ended fuzzing is nightly and does not gate; only the corpora do (Phase 8).
 - **The host's lint skips GoogleTest's idioms** -- static registration, fixtures' public members and
   their `optional<>`s -- and const-correctness, which the board's build checks. Phase 5.

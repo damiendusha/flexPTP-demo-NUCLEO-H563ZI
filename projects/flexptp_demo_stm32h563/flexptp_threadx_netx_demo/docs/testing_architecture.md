@@ -42,16 +42,16 @@ their host tests) · [`docs/flexptp_upstream_review.md`](../../../../docs/flexpt
 
 | # | Layer | Where it runs | Needs | Wall clock | Gates |
 |---|---|---|---|---|---|
-| 1 | **Host unit tests** — the MAC driver's rings, link state, framer, the NSD logic units, console FIFO, CLI, sbrk bounds | dev machine / CI, host compiler | nothing | seconds | every push |
+| 1 | **Host unit tests** — the MAC driver's rings, link state, framer, the NSD logic units, console FIFO, CLI, sbrk bounds; and three fuzz targets' corpora, replayed | dev machine / CI, host compiler | nothing | seconds | every push |
 | 2 | **Real kernels on the host** — ThreadX's Linux port and FreeRTOS's POSIX port, under the real CMSIS-RTOS2 wrappers | dev machine / CI | nothing | seconds | every push |
-| 3 | **flexPTP's real engine on the host** — its own sources, patched as the firmware fetches them | dev machine / CI | nothing | seconds | every push |
+| 3 | **flexPTP's real engine on the host** — its own sources, patched as the firmware fetches them; and two fuzz targets' corpora, the engine's and the console's, replayed | dev machine / CI | nothing | seconds | every push |
 | 4 | **Checks on the linked image** — the C++ rules, the per-project file split | dev machine / CI | nothing | seconds | every push |
 | 5 | **Tool tests** — the HIL parsers, the SWD readers, OpenOCD discovery and capability, the compile-commands rewrite | dev machine / CI | nothing | seconds | every push |
 | 6 | **HIL checks** — `tools/hil/run.py`, 14 checks from build ID to a saturation flood | the board, over serial + SWD | board, cable, host NIC | ~6 min | manual |
 | 7 | **HIL scenarios** — `tools/hil/scenario.py`, 20 long scenarios: fix regressions, floods, malformed PTP, stacks, health | the board, the host's ptp4l units | as 6, plus the installed bench | ~55 min per image | manual |
 | 8 | **SWD inspection** — `tools/hil/swd.py`: heap, stacks, faults, the console thread, flexPTP's queues | the board, halted for milliseconds | ST-Link | seconds | inside 7, and by hand |
 
-Layers 1–5 are one command, `bazel test //...` — 30 targets, host and target in one graph, so
+Layers 1–5 are one command, `bazel test //...` — 49 targets, host and target in one graph, so
 there is no separate test root to configure. Layers 6–8 need the board.
 
 **The split is not a maturity ladder.** The board layers are not slower versions of the host
@@ -333,7 +333,7 @@ tests are in the ThreadX project's `test/` because they link a real kernel.
 | Target | Cases | What it pins |
 |---|---|---|
 | `lib:mac_drv_rx_ring_test` | 13 | Receive descriptor state machine: re-delivery (**F61**), the RBU tail-pointer restart (**F71**), copy-pointer advance (**F58**), and the data/context descriptor pairing rules (**NX-01**) |
-| `lib:mac_drv_tx_ring_test` | 10 | Transmit completion ordering, including across the 16-bit counter wrap; dropped-vs-sent accounting (**F75**); the per-pass count reset (**F57**) |
+| `lib:mac_drv_tx_ring_test` | 12 | Transmit completion ordering, including across the 16-bit counter wrap and half a wrap or a whole one from the last dispatch (**F86**); dropped-vs-sent accounting (**F75**); the per-pass count reset (**F57**) |
 | `lib:eth_link_state_test` | 7 | The PHY transition rules (**CX-06**), including the first poll not announcing `DOWN` before auto-negotiation has finished |
 | `lib:eth_framer_test` | 9 | The framing decisions lifted out of `drv_send()` (**TS-04**): EtherType mapping, the msw/lsw address split, the saturating chain append |
 | `lib:host_harness_test` | 6 | The harness itself — 32-bit arena and function-pointer round-trips. These fail *first* and say why, because if they regress the driver tests corrupt memory rather than failing cleanly |
@@ -344,6 +344,9 @@ tests are in the ThreadX project's `test/` because they link a real kernel.
 | `lib:sysmem_bounds_test` | 11 | `_sbrk()`'s window (**NX-03**): the newlib heap bounded at `__RAM_segment_used_end__`, not at the stack, so it cannot grow into the RTOS's memory |
 | `flexptp_threadx_netx_demo/test:test_blocking_fifo` | 13 | **F67.** Occupancy is a modular difference of two free-running totals, so a full FIFO reads as full and the arithmetic survives the 2³² wrap |
 | `flexptp_threadx_netx_demo/test:test_cli` | 15 | **F74.** A token of exactly `MAX_TOK_LEN` is terminated; a full-length line does not overrun its copy buffer; `ptp servo st` and `ptp servo stm` dispatch to different handlers |
+| `lib:mac_drv_ring_fuzz` | 10 inputs | Phase 8's fuzz target, its seeds and its crash file replayed: both rings against the DMA model in any order the hardware allows, checked against a reference -- every frame up once, in order, with its own bytes and timestamp; every transmit timestamp to its callback once, in order (**F86**, its find) |
+| `lib:eth_framer_fuzz`, `lib:ptp_ts_codec_fuzz` | 5, 4 inputs | The framer and the codec against references, from their seeds |
+| `tools/fuzz:input_test` | 5 | The fuzz input reader's byte order and end of input: what every corpus file means |
 
 `mac_drv.c` needed **no changes at all** to become testable — 97 of its 98 register accesses go
 through its `ETH_TypeDef *` parameter — and the register definitions are ST's real ones, so a wrong
@@ -376,12 +379,18 @@ the engine is synchronous and a test can assert exactly what it did with each me
 
 | Target | Cases | What it proves |
 |---|---|---|
-| `rx_validation_test` | 13 | **U12, U13**: ten interference patterns — truncated, wrong-version, foreign and out-of-order messages — each placed before a Sync and between it and its Follow_Up, judged by completed cycles, Syncs accepted and clock steps; three controls. The two slave controls also guard **U1** |
+| `rx_validation_test` | 15 | **U12, U13**: ten interference patterns — truncated, wrong-version, foreign and out-of-order messages — each placed before a Sync and between it and its Follow_Up, judged by completed cycles, Syncs accepted and clock steps; three controls. The two slave controls also guard **U1**. **U19**: a master announcing a 16 s interval keeps its slave, and an interval past the table is read inside it |
 | `notification_test` | 2 | **U14**: the PTP task starved while heartbeats and a peer's Pdelay_Reqs arrive, then every later Pdelay_Req answered at once, with its own sequenceId |
 | `teardown_test` | 3 | **U11**, above |
 | `cli_hooks_test` | 2 | **U16**: with `CLI_REG_CMD` and `CLI_REMOVE_CMD` over a command table that behaves like the firmware's, a stop removes exactly flexPTP's commands, sparing the application's either side, and a restart registers each once |
 | `byte_order_test` | 3 | **U15**: timestamps round-tripped and checked byte for byte, with nanoseconds either side of 2^23 and a seconds value whose last wire byte has its top bit set. Undefined behaviour that GCC compiles correctly, so only UBSan fails it without the fix |
 | `date_print_test` | 5 | **U17**: `tsPrint()`, behind the `time` command, at seventeen dates against `date -u` -- the first and last second of the years in a four-year block, 2025 to 2028, a leap day -- with a canary past its 20-byte buffer |
+| `time_arith_test` | 3 | **U20**: the time arithmetic exact in range and wrapping past `int64_t` nanoseconds; under UBSan only, as U15's |
+| `clock_id_parse_test` | 3 | **U21**: `hextoclkid()` reads at most a clock identity's sixteen digits |
+| `ptp_engine_fuzz` | 9 inputs | Phase 8's fuzz target, its seeds and crash files replayed: the engine fed sessions recorded against the simulated master, and **U19**'s and **U20**'s inputs |
+| `ptp_engine_replay_test` | 4 | That the engine target's seeds reach the states they were recorded in, and that no input depends on the one before -- flexPTP keeps its settings across a restart |
+| `console_fuzz` | 9 inputs | Phase 8's console target: this project's CLI with flexPTP's commands on it, its seeds and **U21**'s input |
+| `console_uut_test` | 4 | That the console target is wired: a typed line reaches flexPTP whatever the receive interrupt's chunk size, and stopping leaves the CLI's table empty (**U16**) |
 
 Each fix's tests fail without it and pass with it, on the patch stack and on each PR branch alone
 (U15's under UBSan);
@@ -393,6 +402,7 @@ the override recipe is in [`patches/flexptp/README.md`](../../../../patches/flex
 |---|---|
 | `tools/ci:cxx_rules_test`, `cxx_rules_freertos_test` | the linked image contains no `operator new`/`delete`, no `__cxa_throw`, no RTTI (finding CX-07) — checked against the image, not the sources |
 | `tools/ci:seeding_test` | every file both projects have is either identical or explicitly per-project, so a fix cannot exist in one firmware and be silently missing from the other |
+| `tools/stack:threadx_test`, `freertos_test` | the static stack bound of every thread and of the main stack, over the linked image, against its size with a 10% margin (phase 7 of [static_analysis_plan.md](../../../../docs/static_analysis_plan.md)); CI runs them on `dbg` and `opt` as well |
 
 The build itself is a check too: first-party code compiles with `-Wall -Wextra -Werror`, against a
 compiler pinned by sha256, so a warning fails the build rather than a log scan (decision D13).
@@ -567,6 +577,7 @@ flexPTP fixes the mutation is the fix's absence, and the override recipe above r
 | Remove `0018` (**U18**) | on the host, nothing: `byte_order_test` pins the value and passes either way, because the host's layout leaves the char array aligned. On the board, the checked image halts in `FLEXPTP_ntohll()` at the first PTP message, a UBSan trap |
 | Remove `0019` (**U19**) | the two `Engine.U19_*` tests fail: with a master whose Announces give 16 s the slave completes 0 cycles of 10, at an interval of 5 one of 5. Under `--config=asan`, UBSan reports the index (`format_utils.c:16`), and `ptp_engine_fuzz`'s replay of the fuzzer's input fails too |
 | Remove `0020` (**U20**) | under `--config=asan`, `time_arith_test`'s two `U20_*` tests fail at their first timestamp (`timeutils.c:54`, signed overflow), and `ptp_engine_fuzz`'s replay of the fuzzer's input; in a plain build nothing does, because GCC wraps |
+| Remove `0021` (**U21**) | `ClockIdParse.U21_DigitsPastTheSixteenthAreIgnored` fails, in a plain build too: x86 shifts modulo 64, so the seventeenth digit lands in the first byte. Under `--config=asan` UBSan reports the shift (`clock_utils.c:53`), and `console_fuzz`'s replay of the fuzzer's input fails |
 | Remove `0015` (**U15**) | under `--features=ubsan`, `byte_order_test`, `notification_test` and `rx_validation_test` fail at their first timestamp (`msg_utils.c:214` writing, `:246` reading); in a plain build nothing does, because GCC compiles the undefined shifts to the right bytes |
 | Remove `0001` (**U1**) | the two slave controls in `rx_validation_test` fail: the BMCA records a byte-reversed grandmaster |
 
@@ -600,12 +611,17 @@ What this exercise taught, each lesson of which changed the code:
 
 | Job | Asserts |
 |---|---|
-| **Build** (both firmwares × `dbg`, `opt`) | all four images compile and link, with **zero first-party warnings** (`-Werror`); then GCC's `-fanalyzer` over each image's first-party code, also as errors (`--features=analyze`) |
+| **Build** (both firmwares × `dbg`, `opt`) | all four images compile and link, with **zero first-party warnings** (`-Werror`); the C++ rules and the static stack bounds on each image; then GCC's `-fanalyzer` over each image's first-party code, also as errors (`--features=analyze`); and in `dbg`, the checked image (`--config=checked`: UBSan in trap mode and the stack protector) builds and is uploaded for the bench |
 | **Tests** | `bazel test //...`: layers 1–5, including building ST's OpenOCD from source — a clean clone can flash; then `tools/ci/check_warning_scope.py`: every first-party compile, board and host, is under its warnings and none carries `-w` |
-| **Sanitizers** | the C/C++ tests again under AddressSanitizer, LeakSanitizer and UBSan (`--config=asan`), each fatal on its first report |
-| **MemorySanitizer** | the C/C++ tests again under MSan (`tools/sanitizers/msan.sh`, `--config=msan`), compiled by clang with an instrumented libc++: an uninitialised value that decides a branch, an address or a system call fails the test, with where it was created |
+| **Sanitizers** | the C/C++ tests and the fuzz targets' corpus replays again under AddressSanitizer, LeakSanitizer and UBSan (`--config=asan`), each fatal on its first report |
+| **MemorySanitizer** | the C/C++ tests and the fuzz replays again under MSan (`tools/sanitizers/msan.sh`, `--config=msan`), compiled by clang with an instrumented libc++: an uninitialised value that decides a branch, an address or a system call fails the test, with where it was created |
 | **Lint** | `tools/lint/lint.sh`: clang-tidy and cppcheck over every first-party library the two firmwares link, as the board builds them, then over the host's build of all first-party code, tests included -- each target with its own include paths and defines. The Clang Static Analyzer, the `bugprone`, `cert`, `misc`, `portability` and `performance` checks, and cppcheck's `warning` and `portability`, with the HAL and kernels' headers in view; every finding an error |
 | **Docs cross-references** | every relative link and in-document anchor in the Markdown resolves |
+
+And `.github/workflows/fuzz.yml`, nightly and on demand rather than on push: every fuzz target for
+five minutes, under libFuzzer with ASan and UBSan, from the corpus the last run left. A failure
+there is a finding, not a broken push -- a fuzzer can find an old bug on a commit that did not
+cause it -- and the input that reproduces it is uploaded ([`tools/fuzz`](../../../../tools/fuzz/README.md)).
 
 **The board is not in CI.** Layers 6–8 are run by hand, by the procedures above, and their results
 are recorded with build IDs in [`docs/flexptp_upstream_review.md`](../../../../docs/flexptp_upstream_review.md)
