@@ -1,0 +1,1 @@
+ptp transport 802.3ptp delmech p2pptp profile preset gPTPptp tlv preset gptpptp tlv unloadptp transpec defptp transpec gPTPptp profile preset defaultptp transport ipv4ptp reset

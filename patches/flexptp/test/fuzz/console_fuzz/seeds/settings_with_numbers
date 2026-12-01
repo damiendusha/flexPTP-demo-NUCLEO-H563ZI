@@ -1,0 +1,1 @@
+ptp domain 3ptp addend 3435973837ptp period sync -2ptp period delreq matchptp period delreq matchedptp period ann 4ptp priority 100 128ptp coarse 1000000ptp servo offset -150ptp pflags 3

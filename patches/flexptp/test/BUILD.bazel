@@ -112,6 +112,90 @@ fuzz_test(
     deps = [":ptp_engine_driver"],
 )
 
+# ---- the console: lib/cli/cli.c with flexPTP's commands on it, fuzzed ---------------------------
+
+cc_library(
+    name = "console_options",
+    testonly = True,
+    hdrs = [
+        "console/flexptp_options.h",
+        "fake_port.h",
+        "osless/flexptp_options.h",
+    ],
+    includes = [
+        ".",
+        "console",
+    ],
+    deps = ["//projects/flexptp_demo_stm32h563/lib:cli_textual"],
+)
+
+cc_library(
+    name = "fake_port_console",
+    testonly = True,
+    srcs = ["fake_port.c"],
+    deps = [
+        ":console_options",
+        "@flexptp//:headers",
+    ],
+    alwayslink = True,
+)
+
+cc_library(
+    name = "flexptp_console",
+    tags = ["no-lint"],  # flexPTP's own sources: not ours to lint, like flexptp_library's vendored half
+    testonly = True,
+    srcs = [
+        "@flexptp//:core_srcs",
+        "@flexptp//:servo_kalman_srcs",
+    ],
+    copts = ["-w"],
+    deps = [
+        ":console_options",
+        ":fake_port_console",
+        "@flexptp//:headers",
+    ],
+)
+
+# cli.c included verbatim, as the ThreadX tests' cli_uut.c does, with the RTOS stubbed for one
+# thread; and the FIFO, real. host/ first, so its cmsis_compiler.h shadows ARM's.
+cc_library(
+    name = "console_uut",
+    testonly = True,
+    srcs = [
+        "fuzz/console_uut.c",
+        "//projects/flexptp_demo_stm32h563/lib:blocking_io/blocking_fifo.c",
+    ],
+    hdrs = ["fuzz/console_uut.h"],
+    copts = ["-Iprojects/flexptp_demo_stm32h563/lib/host"],
+    includes = ["fuzz"],
+    deps = [
+        ":flexptp_console",
+        "//projects/flexptp_demo_stm32h563/lib:blocking_io_headers",
+        "//projects/flexptp_demo_stm32h563/lib:cli_textual",
+        "//projects/flexptp_demo_stm32h563/lib:host_shims",
+        "//third_party/CMSIS:cmsis",
+    ],
+)
+
+fuzz_test(
+    name = "console_fuzz",
+    srcs = ["fuzz/console_fuzz.cpp"],
+    seeds_srcs = ["fuzz/console_seeds.cpp"],
+    deps = [":console_uut"],
+)
+
+# That the console target's console is wired, so that its fuzzer cannot run clean on inputs that
+# never reach a command.
+cc_test(
+    name = "console_uut_test",
+    size = "small",
+    srcs = ["fuzz/console_uut_test.cpp"],
+    deps = [
+        ":console_uut",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # That the seeds replay their sessions, and that no input's effect depends on the one before.
 cc_test(
     name = "ptp_engine_replay_test",
