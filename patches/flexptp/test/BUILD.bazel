@@ -218,6 +218,16 @@ cc_test(
     ],
 )
 
+# hextoclkid(), behind `ptp master prefer`, with more digits than a clock identity has (U21).
+cc_test(
+    name = "clock_id_parse_test",
+    srcs = ["clock_id_parse_test.cpp"],
+    deps = [
+        ":flexptp_osless",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # tsPrint() at the year boundaries: the first second of most years printed the previous year,
 # an impossible day and an uninitialised month (U17).
 cc_test(

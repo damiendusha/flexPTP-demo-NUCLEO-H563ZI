@@ -451,9 +451,9 @@ The build carries patches to two of the vendored trees, kept in [`patches/`](pat
 **applied as part of fetching the dependency** — see [Get the sources](#get-the-sources) for why
 that matters:
 
-- **flexPTP, fifteen**, each a fix filed upstream, or drafted for it, and deleted as its pull request
+- **flexPTP, sixteen**, each a fix filed upstream, or drafted for it, and deleted as its pull request
   merges: U1 (#20), U6 (#26), U8–U10 (#34–#36), U11–U14 (#37–#40), U16 (#41), U15 (#42), U17 (#43) and
-  U18–U20 (drafted). What each fixes and how it was
+  U18–U21 (drafted). What each fixes and how it was
   verified is in [`patches/flexptp/README.md`](patches/flexptp/README.md), and the review that
   found them in [`docs/flexptp_upstream_review.md`](docs/flexptp_upstream_review.md). The first
   three this project carried — the servo NaN latch (F59), the IGMP extension point and the
@@ -561,7 +561,7 @@ marked, covering both:
 
 | Document | Contents |
 |---|---|
-| [`docs/flexptp_upstream_review.md`](docs/flexptp_upstream_review.md) | The flexPTP review, U1–U20: each finding, its fix and pull request, and every hardware campaign since, dated |
+| [`docs/flexptp_upstream_review.md`](docs/flexptp_upstream_review.md) | The flexPTP review, U1–U21: each finding, its fix and pull request, and every hardware campaign since, dated |
 | [`docs/bazel_decisions.md`](docs/bazel_decisions.md) | Why the build is what it is: D1–D18, with the experiments behind them |
 | [`docs/bazel_migration.md`](docs/bazel_migration.md) | The completed CMake → Bazel migration plan, phase by phase, and the two-firmware layout it arrived at |
 | [`tools/hil/README.md`](tools/hil/README.md) | The hardware harness: host setup, the checks, the scenarios, the fuzzer, the SWD tools |

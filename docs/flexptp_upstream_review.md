@@ -1,13 +1,13 @@
 # flexPTP upstream review — `RC1.0-11` to `RC1.0-26`
 
-> **Status, 2026-12-01.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Twenty findings,
-> U1–U20: five merged upstream (U2–U5, U7); twelve are filed (#20, #26, #34–#43) and open; U18,
-> U19 and U20 are drafted and not yet filed; all fifteen are carried as
+> **Status, 2026-12-01.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Twenty-one findings,
+> U1–U21: five merged upstream (U2–U5, U7); twelve are filed (#20, #26, #34–#43) and open; U18–U21
+> are drafted and not yet filed; all sixteen are carried as
 > [`//patches/flexptp`](../patches/flexptp/README.md) until they merge. The current
 > table is [`tools/upstream/README.md`](../tools/upstream/README.md). This document is the record
 > of how each was found and verified, in dated sections: §1–§5 the review of `RC1.0-17`
 > (September), §6 the move to `RC1.0-26`, §7 three more fixes and the final campaign, §8 U11–U14
-> and the release/debug verification, §9 U15 and U16, §10 U17, §11 U18, §12 U19 and U20, found by fuzzing.
+> and the release/debug verification, §9 U15 and U16, §10 U17, §11 U18, §12 U19–U21, found by fuzzing.
 
 **§1–§5: the review of `RC1.0-17`.** Reviewed at pin `494e644a3218c5867ee7397c1e9c019667b664b1` (`RC1.0-17`, 2026-09-07), against the
 previous pin `76aaf67` (`RC1.0-11`). Six commits, 23 files, +600/−237.
@@ -915,7 +915,7 @@ byte-identical with it. Both checked images pass S8 with it. On the host, `byte_
 the value; it passes either way, because the host places the array where the old read happens to
 work, so the checked image is what catches the defect. Not filed yet.
 
-## 12. Update — U19 and U20, found by fuzzing the receive path (2026-12-01)
+## 12. Update — U19–U21, found by fuzzing (2026-12-01)
 
 Phase 8 of [static_analysis_plan.md](static_analysis_plan.md) fuzzes flexPTP's engine on the host,
 as patched, OS-less on the test fake port: libFuzzer, with ASan and UBSan, feeding it any sequence
@@ -975,4 +975,16 @@ time from a misbehaving master; but defined behaviour, which the compiler cannot
 `time_arith_test` pins in-range results and the wrapped ones; like U15's test it fails only under
 UBSan without the fix. The fuzzer's input is kept as the target's second crash file. Ten minutes
 of fuzzing with both fixes, from all three runs' corpora, found nothing further. Not filed yet.
+
+U21 came from the phase's console target: this project's CLI, `lib/cli/cli.c`, with flexPTP's
+commands registered on it as both firmwares register them, typed at a few bytes per receive
+interrupt. Its first input to fail was `ptp master prefer` with a clock identity of 31 sixes.
+`hextoclkid()` places hex digit i at bit 4i -- `clkid += digit * (1 << (4 * i))` -- and stops only
+at a character that is not hex, so a seventeenth digit shifts a `uint64_t` by 64. That is undefined
+behaviour; x86 shifts modulo 64, so on the host the digit is added into the first byte, and the
+identity preferred is not the one typed. The fix (`0021`, branch
+`fix/u21-hextoclkid-sixteen-digits`) reads at most sixteen digits; an identity of sixteen or fewer
+parses as before. `clock_id_parse_test` pins the parse, and its long case fails without the fix in
+a plain build as well as under UBSan. Five minutes of fuzzing the console with it, 412 000 inputs,
+found nothing further. Not filed yet.
 

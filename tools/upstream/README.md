@@ -6,7 +6,7 @@ applied by the Bazel fetch; see [`patches/flexptp/README.md`](../../patches/flex
 
 ## The flexPTP fixes
 
-Twenty. U1–U7 are branches off `494e644` (`RC1.0-17`), filed on 2026-09-10. U8–U17 are branches
+Twenty-one. U1–U7 are branches off `494e644` (`RC1.0-17`), filed on 2026-09-10. U8–U17 are branches
 off the current pin `fe4b071` (`RC1.0-26`); U8–U10 were filed on 2026-11-26, U11–U13 on 2026-11-27,
 after the tests below, and U14, found while testing them, the same day. U15, found on 2026-11-28 by
 running the host tests under UBSan, U16, found the same day while fixing this project's own CLI
@@ -14,7 +14,8 @@ handle removal, and U17, found on 2026-11-28 by compiling flexPTP without its `-
 (`tools/ci/vendored_warnings.py`), were filed on 2026-11-29 as #41-#43, after each draft was
 reviewed. U18, found on 2026-11-30 by the board's checked image (phase 7 of
 [`docs/static_analysis_plan.md`](../../docs/static_analysis_plan.md)), is drafted and not yet filed;
-so are U19 and U20, found on 2026-12-01 by fuzzing flexPTP's receive path (phase 8).
+so are U19 and U20, found on 2026-12-01 by fuzzing flexPTP's receive path (phase 8), and U21, by
+fuzzing the console the same day.
 Each is one commit, independent of the others, so they can be reviewed, merged or rejected
 in any combination. Full analysis and evidence in
 [`docs/flexptp_upstream_review.md`](../../docs/flexptp_upstream_review.md).
@@ -41,6 +42,7 @@ in any combination. Full analysis and evidence in
 | U18 | `fix/u18-ntohll-memcpy` | -- | **held**, drafted, not filed | `FLEXPTP_ntohll()` reads a char array through a `uint64_t` pointer: misaligned for a `uint64_t`, and an aliasing violation. It worked by luck of layout until the checked image's stack canary moved the array, and the UBSan trap GCC compiled in place of the load halted the board at the first PTP message. Now `memcpy()`; the release images are byte-identical with it |
 | U19 | `fix/u19-logi2ms-range` | -- | **held**, drafted, not filed | `ptp_logi2ms()` indexes its table of periods with an Announce's or a Sync's `logMessageInterval`, unchecked: outside -6..3 it reads past the table, and 4 -- a 16 s interval, within the default profiles' range and flexPTP's own `PTP_LOGPER_MAX` -- reads its terminating zero, so a master announcing every 16 s is timed out two heartbeats after each Announce. Now clamped to the table, which gains the 16 s entry. Found by the fuzzer |
 | U20 | `fix/u20-time-arithmetic-wraps` | -- | **held**, drafted, not filed | Time is `int64_t` nanoseconds, about 292 years either way; a received timestamp's 48-bit seconds reach nine million years, so a far-future one overflows `nsI()` and the sums `addTime()`, `subTime()` and the skew make: signed overflow, undefined behaviour. Now done in `uint64_t` and converted back, the bits the signed instructions give, so in-range results are unchanged. Found by the fuzzer, four sites in five minutes |
+| U21 | `fix/u21-hextoclkid-sixteen-digits` | -- | **held**, drafted, not filed | `hextoclkid()`, behind `ptp master prefer <clockid>`, places hex digit i at bit 4i without stopping at a clock identity's sixteen digits, so a seventeenth shifts a `uint64_t` by 64: undefined behaviour from the console, and on x86 a wrong identity. Now at most sixteen are read. Found by fuzzing the console |
 
 Every one is verified on a NUCLEO-H563ZI, most with a before/after measurement rather than an
 argument -- except U17's boundary itself, which the board cannot be put at: its time is the

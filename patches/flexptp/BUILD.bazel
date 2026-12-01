@@ -25,4 +25,5 @@ exports_files([
     "0018-u18-ntohll-memcpy.patch",
     "0019-u19-logi2ms-range.patch",
     "0020-u20-time-arithmetic-wraps.patch",
+    "0021-u21-hextoclkid-sixteen-digits.patch",
 ])

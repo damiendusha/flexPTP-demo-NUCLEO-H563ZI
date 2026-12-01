@@ -123,6 +123,7 @@ def _vendored_impl(_mctx):
             "//patches/flexptp:0018-u18-ntohll-memcpy.patch",
             "//patches/flexptp:0019-u19-logi2ms-range.patch",
             "//patches/flexptp:0020-u20-time-arithmetic-wraps.patch",
+            "//patches/flexptp:0021-u21-hextoclkid-sixteen-digits.patch",
         ],
         remote = "https://github.com/epagris/flexPTP.git",
     )

@@ -1,0 +1,42 @@
+From c4643dd7866a3fe3a362056f79b5e2caa9d84eba Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Tue, 1 Dec 2026 17:31:46 +1000
+Subject: [PATCH] hextoclkid: read at most the sixteen digits a clock identity
+ has
+
+hextoclkid() parses `ptp master prefer <clockid>` from the console. It
+places hex digit i at bit 4 * i, with nothing stopping at the sixteen
+digits a clock identity has, so a seventeenth shifts a uint64_t by 64:
+undefined behaviour, from a line anyone at the console can type.
+
+Read at most sixteen. An identity of sixteen digits or fewer parses as
+before; the digits past the sixteenth are ignored rather than read.
+
+Found by fuzzing the console -- this project's CLI with flexPTP's
+commands registered on it -- under UBSan, which reported the shift
+exponent of 64.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/flexptp/clock_utils.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/flexptp/clock_utils.c b/src/flexptp/clock_utils.c
+index 483ba26..d231a86 100644
+--- a/src/flexptp/clock_utils.c
++++ b/src/flexptp/clock_utils.c
+@@ -39,6 +39,11 @@ void ptp_create_clock_identity(const uint8_t * hwa) {
+ // convert string clock id to 64-bit number
+ uint64_t hextoclkid(const char *str) {
+     size_t len = strlen(str);
++    // A clock identity is 16 hex digits. Digit i lands at bit 4 * i, so a seventeenth would
++    // shift a uint64_t by 64 -- undefined behaviour -- and the line comes from the console.
++    if (len > 16) {
++        len = 16;
++    }
+     uint64_t clkid = 0;
+     for (size_t i = 0; i < len; i++) {
+         char digit = tolower(str[i]);
+-- 
+2.53.0
+
