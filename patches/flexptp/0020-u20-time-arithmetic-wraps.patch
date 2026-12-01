@@ -1,0 +1,131 @@
+From 5818e0afeaaa1226faac61fab99b8f919b826263 Mon Sep 17 00:00:00 2001
+From: Damien Dusha <Damien Dusha>
+Date: Tue, 1 Dec 2026 14:30:24 +1000
+Subject: [PATCH] Time arithmetic: wrap in uint64_t rather than overflow
+ int64_t
+
+flexPTP keeps time as int64_t nanoseconds, which holds about 292
+years either way. A received timestamp carries 48-bit seconds, so a
+Sync, Follow_Up, Delay_Resp or Pdelay message whose timestamp is more
+than 2^63 ns from zero -- seconds past about 9.2e9, the year 2262 --
+overflows nsI()'s product, and addTime(), subTime() and the slave's
+skew calculation overflow on the sums of such values. Signed overflow
+is undefined behaviour: the compiler may assume it does not happen.
+
+Do the sums and products in uint64_t, which wraps by definition, and
+convert back. That gives the same bits the signed instructions do, so
+every result an in-range timestamp gave before it gives now, and an
+out-of-range one gives a wrong but defined value -- no worse than any
+other bad time a misbehaving master sends. divTime() and tsToTick()
+take their nanoseconds from nsI() rather than repeat its product, and
+tsToTick()'s scaling wraps the same way. The skew converts each
+operand to double before subtracting, where a difference cannot
+overflow.
+
+Found by fuzzing flexPTP's receive path under UBSan: four sites in
+five minutes -- nsI(), addTime(), subTime() and the skew -- the first
+in the slave's E2E correction, on a master timestamp of 2^40 - 1
+seconds.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/flexptp/slave.c     |  4 +++-
+ src/flexptp/timeutils.c | 34 ++++++++++++++++++++++++++++------
+ 2 files changed, 31 insertions(+), 7 deletions(-)
+
+diff --git a/src/flexptp/slave.c b/src/flexptp/slave.c
+index 7db84a9..c867b3c 100644
+--- a/src/flexptp/slave.c
++++ b/src/flexptp/slave.c
+@@ -192,7 +192,9 @@ static void ptp_perform_correction() {
+             TimestampI dt2;
+             subTime(&dt2, &syncSl, &S.slave.prevSyncSl);
+             int64_t dt2_ns = nsI(&dt2);
+-            double skew = (double)(dt2_ns - measSyncPeriod_ns) / (double)(measSyncPeriod_ns);
++            // each converted before subtracting: the difference of two int64_t can overflow, as
++            // in timeutils.c, while that of two doubles cannot
++            double skew = ((double)dt2_ns - (double)measSyncPeriod_ns) / (double)(measSyncPeriod_ns);
+             double skew_compensation_ppb = -skew * 1E+09;
+ 
+             // compensate the clock skew
+diff --git a/src/flexptp/timeutils.c b/src/flexptp/timeutils.c
+index f86f867..2fe3a3a 100644
+--- a/src/flexptp/timeutils.c
++++ b/src/flexptp/timeutils.c
+@@ -4,6 +4,28 @@
+ 
+ #include <flexptp_options.h>
+ 
++// Two's-complement arithmetic on int64_t, done in uint64_t.
++//
++// Time is int64_t nanoseconds here, which holds about 292 years either way. A timestamp off the
++// wire carries 48-bit seconds -- nearly nine million years -- so a Sync, Follow_Up or Delay_Resp
++// bearing one far enough ahead overflows these sums and products, and signed overflow is
++// undefined: the compiler may assume it never happens. Unsigned arithmetic wraps by definition,
++// and converting back -- implementation-defined, and modulo 2^64 in GCC and clang -- gives the
++// bits the hardware's own adder and multiplier produce, so every result an in-range timestamp
++// gave before, it gives now. Out of range, the result is wrong but defined: a master sending
++// such timestamps is misbehaving, and the slave is no worse off than with any other bad time.
++static int64_t wrap_add(int64_t a, int64_t b) {
++    return (int64_t)((uint64_t)a + (uint64_t)b);
++}
++
++static int64_t wrap_sub(int64_t a, int64_t b) {
++    return (int64_t)((uint64_t)a - (uint64_t)b);
++}
++
++static int64_t wrap_mul(int64_t a, int64_t b) {
++    return (int64_t)((uint64_t)a * (uint64_t)b);
++}
++
+ // TimestampU -> TimestampI
+ TimestampI *tsUToI(TimestampI *ti, const TimestampU *tu)
+ {
+@@ -23,7 +45,7 @@ TimestampU *tsIToU(TimestampU *tu, const TimestampI *ti)
+ // r = a + b;
+ TimestampI *addTime(TimestampI *r, const TimestampI *a, const TimestampI *b)
+ {
+-    int64_t ns = nsI(a) + nsI(b);
++    int64_t ns = wrap_add(nsI(a), nsI(b));
+     nsToTsI(r, ns);
+     return r;
+ }
+@@ -31,13 +53,13 @@ TimestampI *addTime(TimestampI *r, const TimestampI *a, const TimestampI *b)
+ // r = a - b;
+ TimestampI *subTime(TimestampI *r, const TimestampI *a, const TimestampI *b)
+ {
+-    int64_t ns = nsI(a) - nsI(b);
++    int64_t ns = wrap_sub(nsI(a), nsI(b));
+     nsToTsI(r, ns);
+     return r;
+ }
+ 
+ TimestampI *divTime(TimestampI *r, const TimestampI *a, int divisor) {
+-    int64_t ns = a->sec * NANO_PREFIX + a->nanosec;
++    int64_t ns = nsI(a);
+     ns = ns / divisor; // így a pontosság +-0.5ns
+     r->sec = ns / NANO_PREFIX;
+     r->nanosec = ns - r->sec * NANO_PREFIX;
+@@ -51,7 +73,7 @@ uint64_t nsU(const TimestampU *t)
+ 
+ int64_t nsI(const TimestampI *t)
+ {
+-    return t->sec * NANO_PREFIX + t->nanosec;
++    return wrap_add(wrap_mul(t->sec, NANO_PREFIX), t->nanosec);
+ }
+ 
+ void normTime(TimestampI * t) {
+@@ -61,8 +83,8 @@ void normTime(TimestampI * t) {
+ }
+ 
+ int64_t tsToTick(const TimestampI * ts, uint32_t tps) {
+-    int64_t ns = ts->sec * NANO_PREFIX + ts->nanosec;
+-    int64_t ticks = (ns * tps) / NANO_PREFIX;
++    int64_t ns = nsI(ts);
++    int64_t ticks = wrap_mul(ns, tps) / NANO_PREFIX;
+     return ticks;
+ }
+ 
+-- 
+2.53.0
+

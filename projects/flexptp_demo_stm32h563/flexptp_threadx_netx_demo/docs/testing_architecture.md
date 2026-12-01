@@ -563,6 +563,7 @@ flexPTP fixes the mutation is the fix's absence, and the override recipe above r
 | Remove `0017` (**U17**) | two `DatePrint` tests fail: six of seventeen dates, the first second of 1971–1973 and 2025, 2027, 2028, print as the year before with day 366 or 367 and a month off the stack |
 | Remove `0018` (**U18**) | on the host, nothing: `byte_order_test` pins the value and passes either way, because the host's layout leaves the char array aligned. On the board, the checked image halts in `FLEXPTP_ntohll()` at the first PTP message, a UBSan trap |
 | Remove `0019` (**U19**) | the two `Engine.U19_*` tests fail: with a master whose Announces give 16 s the slave completes 0 cycles of 10, at an interval of 5 one of 5. Under `--config=asan`, UBSan reports the index (`format_utils.c:16`), and `ptp_engine_fuzz`'s replay of the fuzzer's input fails too |
+| Remove `0020` (**U20**) | under `--config=asan`, `time_arith_test`'s two `U20_*` tests fail at their first timestamp (`timeutils.c:54`, signed overflow), and `ptp_engine_fuzz`'s replay of the fuzzer's input; in a plain build nothing does, because GCC wraps |
 | Remove `0015` (**U15**) | under `--features=ubsan`, `byte_order_test`, `notification_test` and `rx_validation_test` fail at their first timestamp (`msg_utils.c:214` writing, `:246` reading); in a plain build nothing does, because GCC compiles the undefined shifts to the right bytes |
 | Remove `0001` (**U1**) | the two slave controls in `rx_validation_test` fail: the BMCA records a byte-reversed grandmaster |
 

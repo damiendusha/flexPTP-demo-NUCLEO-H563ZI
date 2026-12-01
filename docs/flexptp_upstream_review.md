@@ -1,13 +1,13 @@
 # flexPTP upstream review — `RC1.0-11` to `RC1.0-26`
 
-> **Status, 2026-12-01.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Nineteen findings,
-> U1–U19: five merged upstream (U2–U5, U7); twelve are filed (#20, #26, #34–#43) and open; U18 and
-> U19 are drafted and not yet filed; all fourteen are carried as
+> **Status, 2026-12-01.** Pinned at `fe4b071` (`RC1.0-26`), upstream head. Twenty findings,
+> U1–U20: five merged upstream (U2–U5, U7); twelve are filed (#20, #26, #34–#43) and open; U18,
+> U19 and U20 are drafted and not yet filed; all fifteen are carried as
 > [`//patches/flexptp`](../patches/flexptp/README.md) until they merge. The current
 > table is [`tools/upstream/README.md`](../tools/upstream/README.md). This document is the record
 > of how each was found and verified, in dated sections: §1–§5 the review of `RC1.0-17`
 > (September), §6 the move to `RC1.0-26`, §7 three more fixes and the final campaign, §8 U11–U14
-> and the release/debug verification, §9 U15 and U16, §10 U17, §11 U18, §12 U19, found by fuzzing.
+> and the release/debug verification, §9 U15 and U16, §10 U17, §11 U18, §12 U19 and U20, found by fuzzing.
 
 **§1–§5: the review of `RC1.0-17`.** Reviewed at pin `494e644a3218c5867ee7397c1e9c019667b664b1` (`RC1.0-17`, 2026-09-07), against the
 previous pin `76aaf67` (`RC1.0-11`). Six commits, 23 files, +600/−237.
@@ -915,7 +915,7 @@ byte-identical with it. Both checked images pass S8 with it. On the host, `byte_
 the value; it passes either way, because the host places the array where the old read happens to
 work, so the checked image is what catches the defect. Not filed yet.
 
-## 12. Update — U19, found by fuzzing the receive path (2026-12-01)
+## 12. Update — U19 and U20, found by fuzzing the receive path (2026-12-01)
 
 Phase 8 of [static_analysis_plan.md](static_analysis_plan.md) fuzzes flexPTP's engine on the host,
 as patched, OS-less on the test fake port: libFuzzer, with ASan and UBSan, feeding it any sequence
@@ -952,4 +952,27 @@ gains two tests: that master keeps its slave for ten cycles (0 of 10 without the
 intervals past either end are read inside the table (one of five cycles at an interval of 5
 without it; under `--config=asan`, UBSan's report). The fuzzer's input is kept as a crash file in
 the fuzz target's corpus, whose replay fails under `--config=asan` without the fix. Not filed yet.
+
+With U19 fixed, the fuzzer's next five minutes found U20: `timeutils.c:54`, signed integer
+overflow, `1099511627775 * 1000000000`. flexPTP keeps time as `int64_t` nanoseconds, which holds
+about 292 years either way; a timestamp on the wire carries 48-bit seconds, up to nearly nine
+million years, and that one said 2^40 - 1. `nsI()` multiplies the seconds by 10^9 as `int64_t`,
+and `addTime()`, `subTime()` and the slave's skew calculation add and subtract the results. Run
+with UBSan reporting rather than stopping, five minutes found all four sites, each from a
+timestamp past about 9.2e9 seconds (the year 2262). Normal traffic never comes near: today's
+timestamps are about 1.8e9 seconds, and the board's clock counts 32-bit seconds.
+
+Two fixes were considered, both prototyped: dropping, on receive, any message whose timestamp's
+seconds do not fit 32 bits or whose nanoseconds reach 10^9 (which 1588 forbids), as U12 drops
+other implausible messages; or doing the arithmetic modulo 2^64, as U15 did for the shifts. The
+first left nothing for UBSan in another five minutes from the same corpus; the second was chosen,
+because it changes no result a valid timestamp gives and no message is dropped that was not
+before. The fix (`0020`, branch `fix/u20-time-arithmetic-wraps`) does the sums and products in
+`uint64_t` and converts back -- implementation-defined, and modulo 2^64 in GCC and clang, which
+is what the signed instructions produce -- and the skew subtracts in `double`. A nonsense
+timestamp still yields a nonsense offset, which the slave acts on, as it would on any other bad
+time from a misbehaving master; but defined behaviour, which the compiler cannot reason away.
+`time_arith_test` pins in-range results and the wrapped ones; like U15's test it fails only under
+UBSan without the fix. The fuzzer's input is kept as the target's second crash file. Ten minutes
+of fuzzing with both fixes, from all three runs' corpora, found nothing further. Not filed yet.
 

@@ -358,7 +358,7 @@
     },
     "//bazel:repositories.bzl%vendored": {
       "general": {
-        "bzlTransitiveDigest": "3HPi0JJCFV+T9Kej3x5aDX/YhuT2td/5xzSJ2JQ1z64=",
+        "bzlTransitiveDigest": "RxLbn2tyG5IUwgjc4QjHWvk0EPD+SQL4mBjpFNNQFyo=",
         "usagesDigest": "TXFRr/ekOJ4WkENAUY1PQ7JCVxHUmRqoFm+HcCVY/SY=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
@@ -430,7 +430,8 @@
                 "@@//patches/flexptp:0016-u16-cli-remove-handles.patch",
                 "@@//patches/flexptp:0017-u17-tsprint-year-boundary.patch",
                 "@@//patches/flexptp:0018-u18-ntohll-memcpy.patch",
-                "@@//patches/flexptp:0019-u19-logi2ms-range.patch"
+                "@@//patches/flexptp:0019-u19-logi2ms-range.patch",
+                "@@//patches/flexptp:0020-u20-time-arithmetic-wraps.patch"
               ],
               "remote": "https://github.com/epagris/flexPTP.git"
             }

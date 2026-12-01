@@ -1,6 +1,6 @@
 # flexPTP patches
 
-Fourteen patches against `fe4b071` (`RC1.0-26`), applied **by the Bazel fetch**.
+Fifteen patches against `fe4b071` (`RC1.0-26`), applied **by the Bazel fetch**.
 
 `//bazel/repositories.bzl` lists them in the `patches` attribute of the `new_git_repository`
 for `@flexptp`, so they are part of fetching the dependency: the patched tree is what lands in
@@ -28,6 +28,7 @@ are here because the firmware needs them now, not because they belong here.
 | `0017-u17-tsprint-year-boundary` | [#43](https://github.com/epagris/flexPTP/pull/43), open | `timeutils.c` | `tsPrint()`, behind the `time` command, moved to the next year only when the remainder was *more* than a year, so the first second of three years in four stayed in the year before as day 366 or 367; no month holds that day, and the uninitialised `month` was printed: 2025-01-01 00:00:00 as `367-01-2024 00:00:0`. Found by the survey of the code under `-w` (`tools/ci/vendored_warnings.py`), as `-Wmaybe-uninitialized`. Now `>=`, and `month` starts at 0 | host: `date_print_test`, 17 dates against `date -u`; 6 print wrongly without it. Board: `time` agrees with `time ns` on both firmwares; a year boundary cannot be reached there, the time being the master's |
 | `0018-u18-ntohll-memcpy` | not filed yet; drafted, branch `fix/u18-ntohll-memcpy` | `format_utils.c` | `FLEXPTP_ntohll()` built the swapped bytes in `unsigned char out[8]` and returned `*(uint64_t *)out`: a read misaligned for a `uint64_t`, and an aliasing violation. The array happened to land 8-byte aligned and the M33 loads a word-aligned doubleword anyway, so nothing showed -- until the checked image's stack canary moved it, and the UBSan trap GCC compiled in its place halted the board at the first PTP message. Found by phase 7 of `docs/static_analysis_plan.md`. Now `memcpy()` into a `uint64_t` | board: the checked images pass S8, and trapped without it; the release images are byte-identical with it. Host: `byte_order_test` pins the value, and passes either way -- the host's layout hides the defect |
 | `0019-u19-logi2ms-range` | not filed yet; drafted, branch `fix/u19-logi2ms-range` | `format_utils.c` | `ptp_logi2ms()` indexed its table of periods with a `logMessageInterval` straight off the wire -- an Announce's when the master changes, a Sync's -- and no check: outside -6..3 it read past the table, up to 244 bytes either way. On the board the table is in flash, so the read does not fault; it returns a neighbouring constant as the master's announce period, so its receipt timeout. And 4, a 16 s interval -- the default profiles' range, and flexPTP's own `PTP_LOGPER_MAX` -- read the table's terminating zero: a timeout of nothing, the master lost two heartbeats after each Announce. Found by the fuzzer (phase 8 of `docs/static_analysis_plan.md`), on an interval of 38. Now clamped to the table, which gains the 16 s entry | host: `rx_validation_test`'s two `U19_*` tests fail without it in a plain build -- with a master whose Announces give 16 s the slave completes 0 cycles of 10, at an interval of 5 one of 5 -- and under `--config=asan` UBSan reports the index; the fuzzer's input, kept as `ptp_engine_fuzz`'s `crashes/u19_announce_interval_38`, fails its replay under `--config=asan` |
+| `0020-u20-time-arithmetic-wraps` | not filed yet; drafted, branch `fix/u20-time-arithmetic-wraps` | `timeutils.c`, `slave.c` | flexPTP keeps time as `int64_t` nanoseconds, about 292 years either way, but a received timestamp carries 48-bit seconds: one far enough in the future overflowed `nsI()`'s product and the sums `addTime()`, `subTime()` and the slave's skew make of such values -- signed overflow, undefined behaviour, four sites in five minutes of fuzzing. Now the sums and products are done in `uint64_t` and converted back, which gives the bits the signed instructions do: every in-range result is unchanged, an out-of-range one is wrong but defined. The skew subtracts in `double` | host: `time_arith_test`, whose out-of-range cases fail under `--config=asan` without it (UBSan, `timeutils.c:54`) and pass in a plain build either way, as U15's do; the fuzzer's input, `crashes/u20_timestamp_2e40_seconds`, fails its replay under `--config=asan` |
 
 `0001` is no longer only ours: another flexPTP user, Michael (`emb4fun`), reproduced it
 independently with two flexPTP masters in [issue #32](https://github.com/epagris/flexPTP/issues/32)
@@ -68,10 +69,11 @@ firmware fetches them -- with a fake port and network-stack driver (`fake_port.c
 | Test | Mode | What it proves |
 |---|---|---|
 | `rx_validation_test` | flexPTP's own OS-less mode, driven synchronously against a simulated ptp4l-like master | U12 and U13: ten interference patterns, each placed before a Sync and between it and its Follow_Up, each checked by completed cycles, by Syncs accepted (exactly the master's), and by no clock step; three positive controls, including 2.0 and 2.1 version bytes and padded frames. U19: a master announcing a 16 s interval keeps its slave, and intervals past either end of the table are read inside it |
-| `ptp_engine_fuzz` | OS-less, the engine fed whatever the fuzzer makes (phase 8, [`tools/fuzz`](../../tools/fuzz/README.md)) | As a test, it replays the seed corpus -- sessions recorded against the same simulated master -- and `fuzz/ptp_engine_fuzz/crashes/`, the input of each crash the fuzzer found, since fixed: U19's. `ptp_engine_replay_test` checks the seeds reach their recorded states and none depends on what ran before it |
+| `ptp_engine_fuzz` | OS-less, the engine fed whatever the fuzzer makes (phase 8, [`tools/fuzz`](../../tools/fuzz/README.md)) | As a test, it replays the seed corpus -- sessions recorded against the same simulated master -- and `fuzz/ptp_engine_fuzz/crashes/`, the input of each crash the fuzzer found, since fixed: U19's and U20's. `ptp_engine_replay_test` checks the seeds reach their recorded states and none depends on what ran before it |
 | `notification_test` | OS-less, gPTP profile, a link peer sending Pdelay_Req | U14: the task starved while heartbeats and the peer's frames arrive, then running again: every later Pdelay_Req must be answered at once, with its own sequenceId; and the same with no starvation, as the control |
 | `byte_order_test` | OS-less, the timestamp codec alone | U15: nanosecond values either side of 2^23 and a seconds value whose last wire byte is `0xe0`, round-tripped and checked byte for byte. It needs UBSan to fail without the fix (`--config=asan`): a plain build gets the right bytes either way |
 | `cli_hooks_test` | OS-less, with `CLI_REG_CMD` and `CLI_REMOVE_CMD` over a command table that behaves like `lib/cli/cli.c` (`fake_cli.h`) | U16: a stop removes exactly flexPTP's commands -- between an application command registered before them and one after, both of which survive -- and a restart registers each once |
+| `time_arith_test` | OS-less, the time arithmetic alone | U20: in-range times exact, and a timestamp of 2^40 - 1 and of 2^48 - 1 seconds, and sums past `int64_t`, giving the two's-complement result. It needs UBSan to fail without the fix (`--config=asan`), as U15's test does |
 | `date_print_test` | OS-less, `tsPrint()` alone | U17: the first and last second of every year in a four-year block and of 2025 to 2028, a leap day, two ordinary dates, each against `date -u`, with a canary past the 20 bytes `tsPrint()` is given |
 | `teardown_test` | flexPTP's FreeRTOS binding on FreeRTOS's POSIX port, with an "electric fence" heap that makes freed memory inaccessible | U11: a TX timestamp after the stop touches no deleted queue; a stop while the PTP task is inside a log line leaves no lock held; three stop/start cycles leak nothing |
 
@@ -84,19 +86,28 @@ a patch with `--override_repository`. From the working clone's branches:
 
 ```bash
 C=~/git/flexPTP-fixes
-git -C $C checkout series/rc26~7      # everything but 0011-0017
-bazel test --override_repository=flexptp=$C //patches/flexptp/test:all   # 17 tests fail
-git -C $C checkout series/rc26~4      # everything but 0014-0017
-bazel test --override_repository=flexptp=$C //patches/flexptp/test:all   # 5 fail: U14's, U16's and U17's
-git -C $C checkout series/rc26~3      # everything but 0015-0017 -- UBSan is what fails U15
-bazel test --features=ubsan --override_repository=flexptp=$C //patches/flexptp/test:all   # 5 targets fail: UBSan stops four at their first report, and U17's
-git -C $C checkout series/rc26~2      # everything but 0016 and 0017
-bazel test --override_repository=flexptp=$C //patches/flexptp/test:all   # 4 fail: U16's and U17's
-git -C $C checkout series/rc26~1      # everything but 0017
-bazel test --override_repository=flexptp=$C //patches/flexptp/test:all   # 2 fail: U17's
+git -C $C checkout series/rc26~10     # everything but 0011-0020
+bazel test --override_repository=flexptp=$C //patches/flexptp/test:all   # 6 targets fail: 19 tests, and the seed check
+git -C $C checkout series/rc26~7      # everything but 0014-0020
+bazel test --override_repository=flexptp=$C //patches/flexptp/test:all   # 4 fail: U14's, U16's, U17's and U19's
+git -C $C checkout series/rc26~6      # everything but 0015-0020 -- UBSan is what fails U15 and U20
+bazel test --features=ubsan --override_repository=flexptp=$C //patches/flexptp/test:all   # 9 targets fail: UBSan stops seven at their first report, U15's in six and U20's in time_arith_test, and U16's and U17's
+git -C $C checkout series/rc26~5      # everything but 0016-0020
+bazel test --override_repository=flexptp=$C //patches/flexptp/test:all   # 3 fail: U16's, U17's and U19's
+git -C $C checkout series/rc26~4      # everything but 0017-0020
+bazel test --override_repository=flexptp=$C //patches/flexptp/test:all   # 2 fail: U17's and U19's
+git -C $C checkout series/rc26~3      # everything but 0018-0020 -- U18 shows only on the board
+bazel test --override_repository=flexptp=$C //patches/flexptp/test:all   # 1 fails: U19's two tests
+git -C $C checkout series/rc26~1      # everything but 0020 -- UBSan is what fails U20
+bazel test --features=ubsan --override_repository=flexptp=$C //patches/flexptp/test:all   # 2 fail: time_arith_test, and ptp_engine_fuzz's replay of the U20 input; plain, none
 git -C $C checkout series/rc26        # all of it
 bazel test --features=ubsan --override_repository=flexptp=$C //patches/flexptp/test:all   # all pass
 ```
+
+Every count above was measured on 2026-12-01. The seed check, `ptp_engine_fuzz_seeds_test`, fails
+whenever the engine answers the simulated master differently -- without U12 and U13 here -- because
+its seeds are sessions with the engine; after a patch that changes what flexPTP sends, rewrite them
+(`bazel run //patches/flexptp/test:ptp_engine_fuzz_seeds`).
 
 Each PR branch on its own (`fix/u11-…` to `fix/u17-…`, one commit on bare `fe4b071`) passes its
 own tests and fails the others'. It also fails the two slave controls in `rx_validation_test`,

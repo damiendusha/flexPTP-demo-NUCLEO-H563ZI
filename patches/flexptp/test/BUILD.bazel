@@ -124,6 +124,16 @@ cc_test(
     ],
 )
 
+# The time arithmetic with timestamps out of int64_t nanoseconds' range (U20).
+cc_test(
+    name = "time_arith_test",
+    srcs = ["time_arith_test.cpp"],
+    deps = [
+        ":flexptp_osless",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # tsPrint() at the year boundaries: the first second of most years printed the previous year,
 # an impossible day and an uninitialised month (U17).
 cc_test(
