@@ -98,6 +98,7 @@ finding came from before trusting how it was established**:
 | ThreadX/NetX Duo port | F80 (1) | The S6 bench session — and the only finding here with no N-number, for that reason |
 | Static analysis, on the board | F81–F83 (3) | The UBSan image of phase 7 of [static_analysis_plan.md](../../../../docs/static_analysis_plan.md): not a UB report, but its slower code under `ptp_flood`, then a trace read over SWD |
 | Static analysis, of the image | F84–F85 (2) | Phase 7's static stack bound over the linked image, `tools/stack/`, and a probe of its stack protector on the board |
+| Fuzzing | F86 (1) | Phase 8's fuzzer of `mac_drv.c`'s rings against the DMA model, `lib/fuzz/mac_drv_ring_fuzz.cpp` |
 
 The third phase is the one that changed the most conclusions. It produced the two defects
 that were invisible to both earlier phases (F51's byte-access fault, F52's init ordering),
@@ -213,6 +214,7 @@ of them blocking. Reviewing a port and building it are not substitutes for each 
 | F83 | **A restored descriptor could be filled before its in-flight marker was cleared** — the frame was passed over for good, and a flood stopped reception | **RESOLVED** | found by trace on the UBSan image; host-tested; `ptp_flood` passes |
 | F84 | **newlib's assert would overflow the CLI's stack, then print nothing** | **RESOLVED** | a first-party `__assert_func`; found by the stack bound, which fails without it |
 | F85 | **A panic raised in a thread came out chopped into the console's own output** | **RESOLVED** | interrupts off first, as the fault handlers already did; probed on the board |
+| F86 | **Transmit timestamps went out newest first once 32 768 frames separated them from the last dispatch** | **RESOLVED** | ordered by age back from the newest frame, which cannot wrap; host-tested; found by fuzzing |
 
 **Every finding is tracked.** F33 and F34 are recorded here only because they are
 observations about upstream code that require no action — noted so a future reader does not
@@ -1705,7 +1707,7 @@ against a whole-image UBSan build. Neither is undefined behaviour. The instrumen
 slower, and under `ptp_flood` that held the FreeRTOS firmware's receive interrupt long enough to
 open three defects in `mac_drv.c` that the ordinary images survive. F84 came from the same phase's static stack bound
 (`tools/stack/`), which reads the linked image, and F85 from a probe of its stack protector. Both drivers share that file, so
-both firmwares carried both.
+both firmwares carried both. F86 came from phase 8's fuzzer of the same file's rings, on the host.
 
 ### F67 — the console FIFO could not tell full from empty *(RESOLVED)* [N1, N7]
 
@@ -2443,6 +2445,36 @@ two handlers it added, `__assert_func()` and `__stack_chk_fail()`.
 
 All three disable interrupts before they write. Probed again on the board: the stack protector's
 report and an assert's each come out whole, on their own lines, and the board halts.
+
+### F86 — transmit timestamps went out newest first once 32 768 frames separated them from the last dispatch *(RESOLVED)*
+
+Found by phase 8's fuzzer of `mac_drv.c`'s rings, which runs the driver against the DMA model in
+any order the hardware allows and requires every requested transmit timestamp to reach its
+callback once, in order. Its input sent 65 535 plain frames, then three that asked for timestamps;
+`ETHHW_ProcessTx()` dispatched the second, the third, then the first.
+
+It orders the descriptors waiting with a timestamp by their transmit counter's distance forward
+from `txCntAcked`, the last frame whose timestamp it dispatched, as an `int16_t` -- the fix for an
+earlier wrap bug, a widened subtraction that put the newest first. But `txCntAcked` moves only
+when a timestamp is dispatched, and the counter on every frame, so the distance has no bound. At
+32 768 plain frames it changes sign, and a frame sent just after that point looks older than one
+just before it. At exactly 65 536 a waiting frame's distance is 0, and the "distance 1,
+consecutive" shortcut took the next frame first: the fuzzer's case. It takes two timestamps
+waiting at once, either side of such a point -- rare at PTP's message rates, but not out of reach
+of a board carrying more than 32 kpps of other traffic.
+
+Nothing is lost when it happens: each callback gets its own descriptor's tag and time, and both
+consumers match a timestamp by the tag it carries -- NetX Duo's registry by packet, lwIP's by the
+uid its pbuf held. What breaks is the order the driver documents, which nothing then depends on.
+
+#### Fixed
+
+The age back from the newest frame, `txCntSent - txCntr`, oldest first. A descriptor still holding
+a timestamp was sent within the last ring's length of frames -- reaching its slot again,
+`ETHHW_Transmit()` would have cleared it -- so the 16-bit age cannot wrap, and no shortcut is
+needed for a ring of eight. `txCntAcked` is kept, for inspection. `mac_drv_tx_ring_test` gains a
+test of each case, both failing without the fix; the earlier wrap test passes either way. The
+fuzzer's input is its target's first crash file.
 
 ---
 

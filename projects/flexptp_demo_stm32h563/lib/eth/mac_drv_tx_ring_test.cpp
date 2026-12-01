@@ -167,11 +167,11 @@ TEST_F(TxRing, DispatchesOldestFirst) {
 }
 
 TEST_F(TxRing, DispatchesInOrderAcrossTheSixteenBitCounterWrap) {
-    /* The ordering key is a uint16 transmit counter, compared with a MODULAR int16 delta
-     * rather than a widened subtraction. The driver's comment gives the failing case:
-     * "with txCntAcked = 65530 and descriptors 65531, 65532 and 2 pending, the deltas are
-     * +1, +2 and -65528, so the 'delta < minDelta' rule picks the newest descriptor as the
-     * oldest and dispatches its timestamp out of order."
+    /* The ordering key is a uint16 transmit counter, so it must be compared modulo 2^16 rather
+     * than by a widened subtraction. The driver's comment gives the case a widened subtraction
+     * got wrong: "with txCntAcked 65530 and 65531, 65532 and 2 pending, deltas +1, +2 and
+     * -65528" -- the newest descriptor taken as the oldest. (The comparison is now an age back
+     * from txCntSent, since F86; the two tests after this one are its cases.)
      *
      * The wrap is not rare: txCntr increments on EVERY transmit, not only timestamped ones,
      * so on a busy link it comes round in minutes.
@@ -215,6 +215,48 @@ TEST_F(TxRing, DispatchesInOrderAcrossTheSixteenBitCounterWrap) {
     EXPECT_EQ(EthModel::tx_ts_events()[0].tag, 201u)
         << "the pre-wrap frame is older and must be dispatched first";
     EXPECT_EQ(EthModel::tx_ts_events()[1].tag, 202u);
+}
+
+TEST_F(TxRing, F86_DispatchesInOrderWhenTheLastDispatchIsAWrapBehind) {
+    /* Finding F86, the ring fuzzer's. Ordering by distance forward from txCntAcked, the last
+     * frame whose timestamp went out, had no bound: txCntAcked moves only when a timestamp is
+     * dispatched, txCntr on every transmit. After exactly 65 536 frames the next stamped one's
+     * counter equals txCntAcked -- delta 0 -- and the one after it had delta 1, which the
+     * "consecutive" shortcut took first. Sent 0, 1, 2; dispatched 1, 2, 0. */
+    state()->txCntSent = 65535;  // 65 535 plain frames since the start, none stamped
+    state()->txCntAcked = 0;
+
+    ASSERT_TRUE(transmit_ts(301));  // txCntr 0
+    ASSERT_TRUE(transmit_ts(302));  // txCntr 1
+    ASSERT_TRUE(transmit_ts(303));  // txCntr 2
+    for (std::uint32_t t = 1; t <= 3; t++) {
+        eth_->complete_tx(true, t, t);
+    }
+
+    ETHHW_ProcessTx(eth_->eth());
+
+    ASSERT_EQ(EthModel::tx_ts_events().size(), 3u);
+    EXPECT_EQ(EthModel::tx_ts_events()[0].tag, 301u);
+    EXPECT_EQ(EthModel::tx_ts_events()[1].tag, 302u);
+    EXPECT_EQ(EthModel::tx_ts_events()[2].tag, 303u);
+}
+
+TEST_F(TxRing, F86_DispatchesInOrderHalfAWrapAfterTheLastDispatch) {
+    /* And the general case: 32 768 frames on from txCntAcked the int16 distance changes sign,
+     * so a descriptor sent just after that point looked older than one sent just before it. */
+    state()->txCntSent = 32766;
+    state()->txCntAcked = 0;
+
+    ASSERT_TRUE(transmit_ts(401));  // txCntr 32767: delta +32767
+    ASSERT_TRUE(transmit_ts(402));  // txCntr 32768: delta -32768, which looked the oldest
+    eth_->complete_tx(true, 1u, 1u);
+    eth_->complete_tx(true, 2u, 2u);
+
+    ETHHW_ProcessTx(eth_->eth());
+
+    ASSERT_EQ(EthModel::tx_ts_events().size(), 2u);
+    EXPECT_EQ(EthModel::tx_ts_events()[0].tag, 401u);
+    EXPECT_EQ(EthModel::tx_ts_events()[1].tag, 402u);
 }
 
 TEST_F(TxRing, DropsTheFrameWhenTheDescriptorIsStillOwnedByTheDma) {

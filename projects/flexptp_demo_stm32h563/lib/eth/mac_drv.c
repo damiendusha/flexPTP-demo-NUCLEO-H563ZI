@@ -652,9 +652,8 @@ void ETHHW_ProcessTx(ETH_TypeDef *eth) {
      * observed a second time even if this function re-enters. */
     for (;;) {
         uint16_t found = 0;
-        uint16_t minIdx = 0;
-        int16_t minDelta = 0; // same width as delta, so the comparison stays modular
-        bool first = true;
+        uint16_t oldestIdx = 0;
+        uint16_t oldestAge = 0;
 
         // search for the oldest timestamp-carrying descriptor
         for (uint16_t i = 0; i < ringLen; i++) {
@@ -662,31 +661,28 @@ void ETHHW_ProcessTx(ETH_TypeDef *eth) {
             uint32_t DES3 = ring[i].desc.DES3;
 
             if ((DES3 & ETH_DMATXNDESCWBF_TTSS) && !(DES3 & ETH_DMATXNDESCWBF_OWN)) {
-                found++;
-
-                /* Modular difference in 16 bits, NOT a widened subtraction.
+                /* Age: how many frames were sent after this one, counted back from the newest.
                  *
-                 * "(int32_t)txCntr - (int32_t)state->txCntAcked" breaks across the uint16_t
-                 * wrap: with txCntAcked = 65530 and descriptors 65531, 65532 and 2 pending,
-                 * the deltas are +1, +2 and -65528, so the "delta < minDelta" rule picks the
-                 * newest descriptor as the oldest and dispatches its timestamp out of order.
+                 * Every descriptor still waiting here was sent within the last ringLen frames:
+                 * reaching its slot again, ETHHW_Transmit() would have cleared it. So its age is
+                 * less than ringLen, and the 16-bit difference cannot wrap.
                  *
-                 * The wrap is not a rare event. txCntr is incremented on EVERY transmit in
-                 * ETHHW_Transmit(), not only on timestamped ones, so on a busy link it comes
-                 * round in minutes rather than the ~18 hours a 1 Hz Delay_Req rate suggests. */
-                int16_t delta = (int16_t)(txCntr - state->txCntAcked);
+                 * It used to be the distance FORWARD from txCntAcked, the last frame whose
+                 * timestamp was dispatched -- in int16_t, after a widened subtraction had put
+                 * the newest descriptor first across the wrap (with txCntAcked 65530 and 65531,
+                 * 65532 and 2 pending, deltas +1, +2 and -65528). But txCntAcked moves only when
+                 * a timestamp is dispatched, and txCntr on every transmit, so the distance has no
+                 * bound: after 32 768 plain frames it changed sign, and at 65 536 a waiting
+                 * descriptor's delta was 0 and the "delta == 1, consecutive" shortcut passed over
+                 * it. Either way timestamps went out newest first. Found by the ring fuzzer
+                 * (finding F86). */
+                uint16_t age = (uint16_t)(state->txCntSent - txCntr);
 
-                if (first) {
-                    first = false;
-                    minDelta = delta;
-                    minIdx = i;
-                } else if (delta == 1) { // consecutive packet, stop searching further
-                    minIdx = i;
-                    minDelta = 1;
-                } else if (delta < minDelta) {
-                    minIdx = i;
-                    minDelta = delta;
+                if ((found == 0U) || (age > oldestAge)) {
+                    oldestIdx = i;
+                    oldestAge = age;
                 }
+                found++;
             }
         }
 
@@ -694,7 +690,7 @@ void ETHHW_ProcessTx(ETH_TypeDef *eth) {
             break; // ring drained
         }
 
-        ETHHW_DescFull *bd = ring + minIdx;
+        ETHHW_DescFull *bd = ring + oldestIdx;
 
         // snapshot everything needed before the descriptor is released
         uint32_t ts_s = bd->desc.DES1;
@@ -706,7 +702,7 @@ void ETHHW_ProcessTx(ETH_TypeDef *eth) {
         memset((void *)bd, 0, sizeof(ETHHW_Desc));
         bd->ext.tsCbPtr = 0;
         bd->ext.tsCbArg = 0;
-        state->txCntAcked = bd->ext.txCntr;
+        state->txCntAcked = bd->ext.txCntr; // the last dispatched; kept for inspection, not ordering
 
         if (cbPtr != 0) {
             /* Signature: void (*)(uint32_t sec, uint32_t nsec, void *tag), with the tag
