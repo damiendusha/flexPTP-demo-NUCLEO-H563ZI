@@ -678,6 +678,25 @@ accident.
 
 ## Latest full verification
 
+**2026-12-01, phase 8** of [`docs/static_analysis_plan.md`](../../../../docs/static_analysis_plan.md):
+tree `6f4378b`, with the three fixes the fuzzers found in flexPTP (U19-U21, sixteen patches in all)
+and F86 in the driver. S8 through `tools/hil/matrix.sh` on all six images, the checked ones
+included; then the board left on release ThreadX, S0 9/9. Host: `bazel test //...` 49/49, and the
+C/C++ tests with the fuzz replays 36/36 under each of `--config=asan` and MSan.
+
+| Image | Build ID | Text | S8 |
+|---|---|---|---|
+| release ThreadX | `37e9f22f` | 135 580 B | 14/14 |
+| release FreeRTOS | `05fe636b` | 149 292 B | 13/14, `threads` SKIP |
+| debug ThreadX | `3a3531eb` | 145 620 B | 14/14 |
+| debug FreeRTOS | `5a7830da` | 151 716 B | 13/14, `threads` SKIP |
+| checked ThreadX | `c39351ab` | 212 844 B | 14/14 |
+| checked FreeRTOS | `82f79367` | 210 380 B | 13/14, `threads` SKIP |
+
+The release images' text is the size phase 7's was, to the byte, by coincidence of what grew and
+what shrank: the disassembly of the release ThreadX image shows `ptp_logi2ms()`'s clamp and its
+24-byte table, and the build IDs differ.
+
 **2026-11-29, the compiler bump to Arm GNU Toolchain 15.3.rel2** (phase 9 of
 [`docs/static_analysis_plan.md`](../../../../docs/static_analysis_plan.md)), tree `2960011` with
 `CLI_REMOVE_CMD` defined and all twelve flexPTP patches. Every object is identical to rel1's but for

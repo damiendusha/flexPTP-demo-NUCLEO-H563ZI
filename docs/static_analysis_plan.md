@@ -929,6 +929,9 @@ target five minutes, 116 000 inputs; the console five minutes, 412 000 inputs; n
 With the fixes removed one at a time, each target's crash file fails its replay under
 `--config=asan`, and reintroducing NX-01 or F61 fails the ring target's seeds alone.
 
+**On the board,** S8 passes on all six images -- release, debug and checked, both firmwares -- with
+U19-U21 and F86 (build IDs in testing_architecture.md's latest verification).
+
 **In CI.** The corpus replay is a test like any other: the Tests, Sanitizers and MemorySanitizer
 jobs run it, the latter two selecting the fuzz targets by tag beside `cc_test`.
 `.github/workflows/fuzz.yml` fuzzes every target for five minutes nightly and on demand, keeping

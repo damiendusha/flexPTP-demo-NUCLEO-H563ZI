@@ -988,3 +988,7 @@ parses as before. `clock_id_parse_test` pins the parse, and its long case fails 
 a plain build as well as under UBSan. Five minutes of fuzzing the console with it, 412 000 inputs,
 found nothing further. Not filed yet.
 
+On the board, all three are in the firmware and S8 passes on all six images with them -- release,
+debug and checked, both firmwares (tree `6f4378b`; build IDs in testing_architecture.md's latest
+verification).
+
