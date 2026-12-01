@@ -78,6 +78,14 @@ single_version_override(
 # release: one LLVM for both, and nothing of that size downloaded.
 bazel_dep(name = "llvm", version = "0.8.27", dev_dependency = True)
 
+# Fuzzing, phase 8: rules_fuzzing's cc_fuzz_test. Each target is a test that replays its seed
+# corpus -- under GCC in the Tests job, under ASan and UBSan, and under MSan -- and, under
+# --config=fuzz, a libFuzzer binary built with hermetic-llvm above, which builds libFuzzer and the
+# sanitizer runtimes from LLVM's source like the rest. Its launcher (<target>_run) is Python, from
+# rules_python's interpreter and absl-py fetched by hash. A change to D2's list, recorded in
+# docs/bazel_decisions.md.
+bazel_dep(name = "rules_fuzzing", version = "0.8.0", dev_dependency = True)
+
 # ---------------------------------------------------------------------------
 # The Arm GNU toolchain
 # ---------------------------------------------------------------------------

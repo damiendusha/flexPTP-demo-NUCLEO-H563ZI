@@ -155,12 +155,13 @@ jobs:
           key: bazel-asan-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
           restore-keys: bazel-asan-${{ runner.os }}-
 
-      # The C/C++ tests only. //... would also rebuild an ASan OpenOCD for the capability test,
-      # which gains nothing and costs minutes. The query is its own line so that a failure there
+      # The C/C++ tests only, and the fuzz targets' corpus replays (rules_fuzzing's, which are not
+      # cc_test). //... would also rebuild an ASan OpenOCD for the capability test, which gains
+      # nothing and costs minutes. The query is its own line so that a failure there
       # fails the step instead of leaving bazel test with nothing to run.
       - name: Test under the sanitizers
         run: |
-          targets=$(bazel query 'kind(cc_test, //...)')
+          targets=$(bazel query 'kind(cc_test, //...) + attr(tags, "\bfuzz-test\b", tests(//...))')
           bazel test --config=asan --test_output=errors $targets
 
   # The C/C++ tests once more, under MemorySanitizer (--config=msan in .bazelrc): an uninitialised

@@ -36,10 +36,10 @@ build --per_file_copt=^projects/.*,^patches/flexptp/test/.*,^tools/.*@-Wextra,-W
 # already add -fno-sanitize-recover=all and -fno-omit-frame-pointer. See
 # docs/static_analysis_plan.md, phase 1.
 #
-# Run it over the C/C++ tests rather than //...: //tools/flash:openocd_capability_test would
-# otherwise rebuild an ASan OpenOCD, for nothing.
+# Run it over the C/C++ tests and the fuzz targets' corpus replays rather than //...:
+# //tools/flash:openocd_capability_test would otherwise rebuild an ASan OpenOCD, for nothing.
 #
-#   bazel test --config=asan $(bazel query 'kind(cc_test, //...)')
+#   bazel test --config=asan $(bazel query 'kind(cc_test, //...) + attr(tags, "\bfuzz-test\b", tests(//...))')
 build:asan --features=asan --features=ubsan
 test:asan --test_env=ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:check_initialization_order=1
 test:asan --test_env=UBSAN_OPTIONS=print_stacktrace=1
@@ -62,6 +62,23 @@ build:asan --per_file_copt=.*@-fno-analyzer
 # compiler from here), and the toolchain's llvm-symbolizer, whose path .bazelrc cannot know.
 build:msan --extra_toolchains=@llvm//toolchain:linux_x86_64_to_linux_x86_64,@llvm//toolchain:cc_runtimes_linux
 build:msan --@llvm//config:msan
+
+# Fuzzing -- phase 8 of docs/static_analysis_plan.md. Every cc_fuzz_test is also a plain test that
+# replays its seed corpus, which //... and the two configurations above run; this builds the
+# fuzzers themselves: libFuzzer, with ASan and UBSan, from hermetic-llvm, the toolchain MSan uses.
+# Instrumentation is the toolchain's own (--@llvm//config:*), which also builds the runtimes that
+# go with it; rules_fuzzing is told only which engine to link, since its own instrumentation would
+# add the same flags again. Nothing here makes UBSan fatal: tools/fuzz's support library does, in
+# the binary, so a fuzzer run by hand behaves as one run by the script.
+#
+#   tools/fuzz/fuzz.sh [seconds per target]
+#   bazel run --config=fuzz //<package>:<target>_run -- --timeout_secs=60
+#
+# The fuzz targets only. A --config=fuzz build of anything else -- a GoogleTest binary, the
+# firmware -- would be linked against libFuzzer, or reach the ARM toolchain with clang's flags.
+build:fuzz --extra_toolchains=@llvm//toolchain:linux_x86_64_to_linux_x86_64,@llvm//toolchain:cc_runtimes_linux
+build:fuzz --@llvm//config:fuzzer --@llvm//config:asan --@llvm//config:ubsan
+build:fuzz --@rules_fuzzing//fuzzing:cc_engine=@rules_fuzzing//fuzzing/engines:libfuzzer
 
 # clang-tidy and cppcheck over first-party code as the board builds it -- phases 4 and 5 of
 # docs/static_analysis_plan.md. Any finding fails the build. Run through tools/lint/lint.sh,

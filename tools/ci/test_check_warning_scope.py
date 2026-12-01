@@ -42,6 +42,14 @@ class Holes(unittest.TestCase):
             action(ARM, next(iter(cws.IN_TREE_VENDORED)), "-w"),
         ]), [])
 
+    def test_a_source_generated_in_another_repository_is_vendored(self):
+        """hermetic-llvm's glibc stubs, which the fuzzers' query reaches; but not a source
+        generated in this one."""
+        self.assertEqual(cws.holes([
+            action(HOST, "bazel-out/k8-opt-exec-ST-ac9583ec2c69/bin/external/llvm+/runtimes/glibc/build/c.s"),
+        ]), [])
+        self.assertEqual(len(cws.holes([action(HOST, "bazel-out/k8-fastbuild/bin/projects/p/gen.c")])), 1)
+
     def test_first_party_assembly_needs_the_assembler_fatal_too(self):
         """The startup code: the C flags for its #if lines, and the assembler's warnings fatal."""
         self.assertEqual(cws.holes([action(ARM, "projects/p/startup/startup.s", *BOARD_OK, "-Wa,--fatal-warnings")]), [])

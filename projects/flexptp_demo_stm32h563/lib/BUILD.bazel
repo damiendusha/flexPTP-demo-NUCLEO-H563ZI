@@ -10,6 +10,7 @@
 # pins their behaviour, and //tools/ci:seeding_test had been asserting the two projects' copies
 # were byte-identical, so there is nothing to reconcile.
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//tools/fuzz:defs.bzl", "fuzz_test")
 load(":host_analyzer.bzl", "HOST_ANALYZER")
 
 package(default_visibility = ["//visibility:public"])
@@ -523,4 +524,25 @@ cc_test(
         ":eth_model",
         "@googletest//:gtest_main",
     ],
+)
+
+# ---------------------------------------------------------------------------
+# Fuzz targets -- phase 8 of docs/static_analysis_plan.md
+# ---------------------------------------------------------------------------
+#
+# Each is a test that replays its corpus, fuzz/<name>/, and under --config=fuzz a libFuzzer
+# binary: tools/fuzz/README.md. The harness and seed generator sources are in fuzz/.
+
+fuzz_test(
+    name = "eth_framer_fuzz",
+    srcs = ["fuzz/eth_framer_fuzz.cpp"],
+    seeds_srcs = ["fuzz/eth_framer_seeds.cpp"],
+    deps = [":eth_framer"],
+)
+
+fuzz_test(
+    name = "ptp_ts_codec_fuzz",
+    srcs = ["fuzz/ptp_ts_codec_fuzz.cpp"],
+    seeds_srcs = ["fuzz/ptp_ts_codec_seeds.cpp"],
+    deps = [":ptp_units"],
 )

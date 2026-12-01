@@ -127,7 +127,7 @@ download. The first MSan run builds that toolchain's runtimes from source, an in
 among them, which takes several minutes:
 
 ```bash
-bazel test --config=asan $(bazel query 'kind(cc_test, //...)')
+bazel test --config=asan $(bazel query 'kind(cc_test, //...) + attr(tags, "\bfuzz-test\b", tests(//...))')
 tools/sanitizers/msan.sh
 tools/lint/lint.sh
 ```

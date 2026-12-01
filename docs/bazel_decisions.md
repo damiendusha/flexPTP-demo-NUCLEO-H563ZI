@@ -344,6 +344,20 @@ anticipate:
   tools at fetch, and no host libraries at all. What it costs is time once: its runtimes are built
   from source the first time, several minutes, and cached like any action after that.
 
+- **`rules_fuzzing` 0.8.0**, a development dependency, for Phase 8 (decision 18): its
+  `cc_fuzz_test` makes each fuzz target a test that replays its corpus, and under
+  `--config=fuzz` a libFuzzer binary with a launcher. The fuzzer itself is hermetic-llvm's
+  libFuzzer, so nothing new is compiled from outside the graph; the module adds itself and nothing
+  else (56 modules, from 55), since `abseil-cpp`, `rules_java` and `rules_python` were already
+  there. What it does add is use: its replay engine is C++ on `abseil-cpp`, now compiled for every
+  `bazel test //...`, and its corpus tool and launcher are Python on `absl-py`, so
+  `rules_python`'s interpreter and that wheel, fetched by hash from PyPI, are downloaded the first
+  time a test run needs them -- every run that builds a fuzz target's test, on a cold cache. Its
+  replay tests are its own rule rather than `cc_test`, so the sanitizer runs select them by tag
+  as well. Measured before it was chosen against a macro of this project's own (decision 18 has
+  both); it works unchanged on GCC and on hermetic-llvm, with its own instrumentation switched
+  off and the toolchain's in its place.
+
 If the graph's size becomes the problem, the alternative is an aspect of this project's own: the
 part of `rules_lint` used here is one file that builds a clang-tidy command line from `cc_common`.
 

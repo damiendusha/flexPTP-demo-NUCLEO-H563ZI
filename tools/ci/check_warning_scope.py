@@ -3,8 +3,8 @@
 
     tools/ci/check_warning_scope.py            # exit 1, naming each hole, if there is one
 
-Asks `bazel aquery` for every compile action of both firmwares (in dbg and opt) and of every
-host test, classifies each by where its source comes from, and checks its flags:
+Asks `bazel aquery` for every compile action of both firmwares (in dbg and opt), of every
+host test and of every fuzzer, classifies each by where its source comes from, and checks its flags:
 
     on the board, first-party   -Wall -Wextra -Werror, and never -w
                                 and assembly -Wa,--fatal-warnings as well
@@ -42,6 +42,10 @@ IN_TREE_VENDORED = {
     "projects/flexptp_demo_stm32h563/flexptp_freertos_lwip_demo/lwip_port/sys_arch.c",
 }
 
+# The fuzz targets' corpus replays: rules_fuzzing's tests, not cc_test, which reach the harnesses
+# through a transition. Under --config=fuzz, the same tests reach the libFuzzer builds of them.
+FUZZ_TESTS = 'attr(tags, "\\bfuzz-test\\b", tests(//...))'
+
 ASSEMBLY = (".s", ".S")
 
 BOARD_REQUIRED = ("-Wall", "-Wextra", "-Werror")
@@ -50,6 +54,11 @@ HOST_REQUIRED = ("-Wall", "-Wextra")
 
 
 def is_vendored(src):
+    # A source generated inside another repository is under bazel-out/<configuration>/bin/ and
+    # then external/: hermetic-llvm's glibc link stubs, which only the fuzzers' query reaches.
+    parts = pathlib.PurePosixPath(src).parts
+    if len(parts) > 3 and parts[0] == "bazel-out" and parts[2] == "bin":
+        src = "/".join(parts[3:])
     return src.startswith(("external/", "third_party/")) or src in IN_TREE_VENDORED
 
 
@@ -94,7 +103,8 @@ def main():
     queries = [
         ("board, dbg", ["--config=dbg"], f"deps({firmware})"),
         ("board, opt", ["--config=opt"], f"deps({firmware})"),
-        ("host tests", [], "deps(kind(cc_test, //...))"),
+        ("host tests", [], f"deps(kind(cc_test, //...) + {FUZZ_TESTS})"),
+        ("fuzzers", ["--config=fuzz"], f"deps({FUZZ_TESTS})"),
     ]
     bad = set()
     for label, flags, expr in queries:

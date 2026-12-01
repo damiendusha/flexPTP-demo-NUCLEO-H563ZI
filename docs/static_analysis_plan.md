@@ -1027,6 +1027,21 @@ Asked and answered on 2026-11-30, in Phase 7:
     whole image, rather than onto every `dbg` image or not at all. The `dbg` and `opt` images stay
     as they are, and the bench runs one extra image, not two.
 
+Asked and answered on 2026-12-01, at the start of Phase 8, after a spike of each option:
+
+18. **The fuzz targets are `rules_fuzzing`'s `cc_fuzz_test`**, from BCR, rather than a macro of this
+    project's own around the same libFuzzer. Both were built and run first: libFuzzer comes from
+    hermetic-llvm either way, so the fuzzer is pinned through BCR in both; the choice was the rule
+    set around it. A D2 change ([bazel_decisions.md §2.4](bazel_decisions.md#24-the-static-analysis-modules-d2-amended)).
+19. **Four targets**: flexPTP's receive engine, the MAC driver's DMA rings, the CLI's line editor,
+    and `eth_framer` with `ptp_ts_codec`. The plan had named the first and the last two; the
+    question said the last two were too small for a fuzzer to add much, and that the rings and
+    the CLI had the defect history (NX-01, F81, F82; N8, N12).
+20. **The corpus replay gates; the fuzzing itself does not.** Each target's committed corpus is
+    replayed by the Tests, sanitizer and MemorySanitizer jobs, deterministically. Open-ended
+    fuzzing runs in a workflow of its own, nightly and on demand, a time box per target with the
+    corpus kept between runs, and a crash fails that workflow without blocking a push.
+
 ## 6. What stays uncovered
 
 - **Custom allocators hide memory errors from ASan**: ThreadX byte pools, NetX Duo packet pools

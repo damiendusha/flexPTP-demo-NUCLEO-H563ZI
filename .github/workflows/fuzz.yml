@@ -1,0 +1,67 @@
+name: Fuzz
+
+# Open-ended fuzzing: every fuzz target for a time box, nightly and on demand -- phase 8 of
+# docs/static_analysis_plan.md, and tools/fuzz/README.md. Not on push, and not a gate (decision
+# 20): a fuzzer can find an old bug on a commit that did not cause it, so a failure here is a
+# finding to fix, not a push to revert. Each target's committed corpus is replayed on every push
+# by ci.yml instead, which is deterministic.
+#
+# GitHub runs a scheduled workflow from the default branch only, and stops scheduling it after 60
+# days without activity in the repository; workflow_dispatch still works then.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds per target"
+        default: "300"
+
+jobs:
+  fuzz:
+    name: Fuzz every target
+    runs-on: ubuntu-latest
+    # Each target's corpus/ and artifacts/ go under fuzz-out/ in the runner's temporary directory,
+    # named in each step rather than in a job-level env:, which cannot see the runner context.
+    steps:
+      - uses: actions/checkout@v4
+
+      # Its own key: the fuzzers are a configuration no other job builds -- libFuzzer and the
+      # sanitizer runtimes, compiled from LLVM's source, about 8 minutes cold.
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel
+          key: bazel-fuzz-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'MODULE.bazel') }}
+          restore-keys: bazel-fuzz-${{ runner.os }}-
+
+      # What earlier runs found, so that this one starts where they stopped rather than from the
+      # seeds. A cache entry is never overwritten, so each run saves under its own key and the
+      # next restores the newest by prefix.
+      - name: Restore the corpora
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/fuzz-out/*/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+
+      - name: Fuzz
+        env:
+          FUZZ_OUT: ${{ runner.temp }}/fuzz-out
+        run: tools/fuzz/fuzz.sh "${{ inputs.seconds || '300' }}"
+
+      # Whatever happened: a run that found a crash still grew the corpora.
+      - name: Save the corpora
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/fuzz-out/*/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+
+      # The inputs that failed, each a file that reproduces its failure (tools/fuzz/README.md).
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-artifacts
+          path: ${{ runner.temp }}/fuzz-out/*/artifacts/

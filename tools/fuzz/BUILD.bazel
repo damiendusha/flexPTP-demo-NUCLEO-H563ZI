@@ -1,0 +1,43 @@
+# What every fuzz target shares -- phase 8 of docs/static_analysis_plan.md. The targets themselves
+# sit beside the code they fuzz, each declared with fuzz_test() from defs.bzl; README.md lists
+# them and says how to run them.
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["defs.bzl"])
+
+# The input reader every harness uses (fuzz_input.h says why not libFuzzer's own).
+cc_library(
+    name = "input",
+    testonly = True,
+    hdrs = ["fuzz_input.h"],
+    includes = ["."],
+)
+
+cc_test(
+    name = "input_test",
+    size = "small",
+    srcs = ["fuzz_input_test.cpp"],
+    deps = [
+        ":input",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Linked into every fuzzer: UBSan's report stops the run (fuzz_support.c says why it must).
+cc_library(
+    name = "support",
+    testonly = True,
+    srcs = ["fuzz_support.c"],
+    alwayslink = True,
+)
+
+# The seed generators' main.
+cc_library(
+    name = "seeds",
+    testonly = True,
+    srcs = ["seeds.cpp"],
+    hdrs = ["seeds.h"],
+    includes = ["."],
+)
