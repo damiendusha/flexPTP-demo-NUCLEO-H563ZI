@@ -46,6 +46,10 @@ void fake_user_event(int uev);
 /* Called from ptp_nsd_init(); a test may set it to act at that moment (e.g. during teardown). */
 extern void (*g_fake_nsd_init_hook)(int tp);
 
+/* Called with every message flexPTP transmits, if set; fake_reset() clears it. The fuzz harness
+   digests them to check that replaying an input repeats the session exactly. */
+extern void (*g_fake_tx_hook)(const uint8_t *data, uint32_t size);
+
 /* The OS-less FIFO lock (FLEXPTP_OSLESS_LOCK). Single-threaded, so it only counts. */
 void fake_osless_lock(bool lock);
 

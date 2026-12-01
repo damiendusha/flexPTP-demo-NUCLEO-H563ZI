@@ -5,6 +5,7 @@
 # unpatched or partly patched flexPTP with --override_repository=flexptp=<checkout> to see each
 # fix's test fail without it; patches/flexptp/README.md has the commands.
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//tools/fuzz:defs.bzl", "fuzz_test")
 
 # ---- OS-less: the engine driven synchronously (U12, U13, U14, U15) -------------------------------------
 
@@ -81,6 +82,44 @@ cc_test(
     srcs = ["byte_order_test.cpp"],
     deps = [
         ":flexptp_osless",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# ---- OS-less, fuzzed: the receive path under libFuzzer (phase 8 of docs/static_analysis_plan.md) --
+
+# The engine driven step by step from an input, and the recorder its seeds are written with.
+cc_library(
+    name = "ptp_engine_driver",
+    testonly = True,
+    srcs = ["fuzz/ptp_engine_driver.cpp"],
+    hdrs = ["fuzz/ptp_engine_driver.h"],
+    includes = ["fuzz"],
+    deps = [
+        ":flexptp_osless",
+        "//tools/fuzz:input",
+    ],
+)
+
+fuzz_test(
+    name = "ptp_engine_fuzz",
+    srcs = ["fuzz/ptp_engine_fuzz.cpp"],
+    seeds_deps = [":ptp_engine_driver"],
+    seeds_srcs = [
+        "fuzz/ptp_engine_seeds.cpp",
+        "ptp_wire.h",
+    ],
+    deps = [":ptp_engine_driver"],
+)
+
+# That the seeds replay their sessions, and that no input's effect depends on the one before.
+cc_test(
+    name = "ptp_engine_replay_test",
+    size = "small",
+    srcs = ["fuzz/ptp_engine_replay_test.cpp"],
+    data = glob(["fuzz/ptp_engine_fuzz/seeds/*"]),
+    deps = [
+        ":ptp_engine_driver",
         "@googletest//:gtest_main",
     ],
 )

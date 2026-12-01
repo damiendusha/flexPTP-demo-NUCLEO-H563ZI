@@ -102,11 +102,49 @@ inline Bytes pdelay_req(const Port &from, uint16_t seq, uint8_t transport_specif
     return b;
 }
 
+// The peer's answer to a Pdelay_Req: t2, when the request arrived, and who asked.
+inline Bytes pdelay_resp(const Port &from, uint16_t seq, int64_t request_receipt_ns, const Port &requester,
+                         uint8_t transport_specific = 0) {
+    Header h;
+    h.transport_specific = transport_specific;
+    h.type = kPDelayResp; h.length = 54; h.source = from; h.seq = seq; h.two_step = true;
+    h.control = 5; h.log_interval = 0x7F;
+    Bytes b = header(h);
+    timestamp(b, request_receipt_ns);
+    b.insert(b.end(), requester.id.begin(), requester.id.end());
+    put16(b, requester.number);
+    return b;
+}
+
+// And its follow-up: t3, when the response left.
+inline Bytes pdelay_resp_follow_up(const Port &from, uint16_t seq, int64_t response_origin_ns,
+                                   const Port &requester, uint8_t transport_specific = 0) {
+    Header h;
+    h.transport_specific = transport_specific;
+    h.type = kPDelayRespFollowUp; h.length = 54; h.source = from; h.seq = seq; h.two_step = false;
+    h.control = 5; h.log_interval = 0x7F;
+    Bytes b = header(h);
+    timestamp(b, response_origin_ns);
+    b.insert(b.end(), requester.id.begin(), requester.id.end());
+    put16(b, requester.number);
+    return b;
+}
+
+// A Delay_Req, as a slave sends one to a master.
+inline Bytes delay_req(const Port &from, uint16_t seq) {
+    Header h;
+    h.type = kDelayReq; h.length = 44; h.source = from; h.seq = seq; h.two_step = false;
+    h.control = 1; h.log_interval = 0x7F;
+    Bytes b = header(h);
+    timestamp(b, 0);
+    return b;
+}
+
 inline Bytes announce(const Port &from, uint16_t seq, uint8_t priority1, const ClockId &gm,
-                      uint8_t clock_class = 248) {
+                      uint8_t clock_class = 248, int8_t log_interval = 1) {
     Header h;
     h.type = kAnnounce; h.length = 64; h.source = from; h.seq = seq; h.two_step = false;
-    h.control = 5; h.log_interval = 1;
+    h.control = 5; h.log_interval = log_interval;
     Bytes b = header(h);
     timestamp(b, 0);
     put16(b, 37);                                     // currentUtcOffset

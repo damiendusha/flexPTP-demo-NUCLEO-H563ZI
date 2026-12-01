@@ -9,6 +9,7 @@
 
 FakeCounters g_fake;
 void (*g_fake_nsd_init_hook)(int tp);
+void (*g_fake_tx_hook)(const uint8_t *data, uint32_t size);
 
 /* Starts well away from zero, so a time computed by subtraction never goes negative. Reset by
    fake_reset(), so no test inherits a clock another test stepped. */
@@ -41,6 +42,7 @@ void fake_reset(void) {
     s_now_ns = FAKE_EPOCH_NS;
     g_fake.last_nsd_tp = -2;
     g_fake_nsd_init_hook = NULL;
+    g_fake_tx_hook = NULL;
 }
 
 void fake_user_event(int uev) {
@@ -76,6 +78,9 @@ void ptp_nsd_transmit_msg(RawPtpMessage *pMsg, uint32_t uid) {
     const unsigned mt = pMsg->data[0] & 0x0F;
     g_fake.tx_by_type[mt]++;
     g_fake.last_tx_seq[mt] = (uint16_t)(((unsigned)pMsg->data[30] << 8) | pMsg->data[31]);
+    if (g_fake_tx_hook) {
+        g_fake_tx_hook(pMsg->data, pMsg->size);
+    }
     TimestampU t;
     fake_get_time(&t);
     ptp_transmit_timestamp_cb(uid, (uint32_t)t.sec, t.nanosec);
